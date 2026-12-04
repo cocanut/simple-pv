@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Battery and grid",
+        "description": "Choose the sensors that measure your battery and your grid connection.",
+        "data": {
+          "battery_soc": "Battery state of charge",
+          "battery_capacity": "Usable battery capacity",
+          "battery_charge_power": "Battery charging power",
+          "battery_discharge_power": "Battery discharging power",
+          "grid_import_power": "Grid import power",
+          "grid_export_power": "Grid export power"
+        },
+        "data_description": {
+          "battery_soc": "Sensor in percent.",
+          "battery_capacity": "Energy the battery can actually deliver, in kWh.",
+          "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
+          "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
+          "grid_import_power": "Power drawn from the grid, in W or kW.",
+          "grid_export_power": "Power fed into the grid, in W or kW."
+        }
+      },
+      "forecast": {
+        "title": "PV forecast",
+        "description": "Choose your PV forecast. The median forecast is required. With the optional low (P10) and high (P90) forecasts, the control can plan more cautiously and the battery forecast shows a range.",
+        "data": {
+          "forecast_p50": "Median forecast (P50)",
+          "forecast_p10": "Low forecast (P10)",
+          "forecast_p90": "High forecast (P90)"
+        },
+        "data_description": {
+          "forecast_p50": "For example Forecast.Solar or Solcast.",
+          "forecast_p10": "Optional. A bad day: 9 out of 10 days produce more.",
+          "forecast_p90": "Optional. A good day: 9 out of 10 days produce less."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "This integration is already set up. Only one instance is possible."
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Batterie und Netz",
+        "description": "Wähle die Sensoren, die deine Batterie und deinen Netzanschluss messen.",
+        "data": {
+          "battery_soc": "Batterie-Ladezustand",
+          "battery_capacity": "Nutzbare Batteriekapazität",
+          "battery_charge_power": "Batterie-Ladeleistung",
+          "battery_discharge_power": "Batterie-Entladeleistung",
+          "grid_import_power": "Netzbezug (Leistung)",
+          "grid_export_power": "Einspeisung (Leistung)"
+        },
+        "data_description": {
+          "battery_soc": "Sensor in Prozent.",
+          "battery_capacity": "Energie, die die Batterie tatsächlich abgeben kann, in kWh.",
+          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
+          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
+          "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
+          "grid_export_power": "Leistung ins Netz, in W oder kW."
+        }
+      },
+      "forecast": {
+        "title": "PV-Prognose",
+        "description": "Wähle deine PV-Prognose. Die mittlere Prognose ist Pflicht. Mit der optionalen niedrigen (P10) und hohen (P90) Prognose plant die Steuerung vorsichtiger, und die Batterieprognose zeigt eine Spanne.",
+        "data": {
+          "forecast_p50": "Mittlere Prognose (P50)",
+          "forecast_p10": "Niedrige Prognose (P10)",
+          "forecast_p90": "Hohe Prognose (P90)"
+        },
+        "data_description": {
+          "forecast_p50": "Zum Beispiel Forecast.Solar oder Solcast.",
+          "forecast_p10": "Optional. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
+          "forecast_p90": "Optional. Ein guter Tag: 9 von 10 Tagen bringen weniger."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Diese Integration ist schon eingerichtet. Es ist nur eine Instanz möglich."
+    }
+  }
+}
