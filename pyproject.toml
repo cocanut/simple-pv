@@ -46,3 +46,5 @@ python_version = "3.14"
 strict = true
 ignore_missing_imports = true
 explicit_package_bases = true
+# Home Assistant re-exports many names without __all__
+implicit_reexport = true

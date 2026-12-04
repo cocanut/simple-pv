@@ -10,8 +10,9 @@ A Home Assistant integration that uses your solar power as well as possible:
   machine or dryer so they run on solar power, and learns how much energy each
   program needs.
 
-> **Status:** early development. Only the setup wizard exists so far. Do not use
-> it to control real devices yet.
+> **Status:** early development. Version 0.1 contains the battery forecast and
+> its dashboard card. It reads values only and switches nothing. The surplus
+> control and the appliance traffic light follow.
 >
 > **Name:** "OpenEMS" is a working title. It clashes with the existing
 > [OpenEMS](https://openems.io) project and will change before the first public
@@ -29,6 +30,15 @@ A Home Assistant integration that uses your solar power as well as possible:
 
 Via the Home Assistant Marketplace (HACS) as a custom repository, see
 [docs/installation.md](docs/installation.md).
+
+## Tests
+
+- `tests/core/`: the calculations (forecast, traffic light, learning, surplus
+  control), with exact numbers.
+- `tests/test_battery_forecast.py`: the battery forecast entities in a test
+  Home Assistant.
+- `tests/test_config_flow.py`, `tests/test_translations.py`: setup wizard and
+  translations.
 
 ## Development
 

@@ -1,9 +1,9 @@
 # Installation
 
-The Marketplace (formerly HACS) only installs from **public** GitHub
-repositories. While this repository is private, install manually.
+The Home Assistant Marketplace (formerly HACS) installs integrations from
+public GitHub repositories.
 
-## Marketplace (public repository)
+## Install
 
 1. Home Assistant: **Settings → Marketplace**.
 2. Menu (⋮, top right) → **Custom repositories**.
@@ -12,19 +12,63 @@ repositories. While this repository is private, install manually.
 5. Restart Home Assistant.
 6. **Settings → Devices & services → Add integration**, search for "OpenEMS".
 
-Updates appear under **Settings → Updates** whenever a new GitHub release is
-published. Install the update, then restart Home Assistant.
+## Setup wizard
 
-## Manual
+**Step 1, battery and grid:** state of charge, usable capacity, charging and
+discharging power, grid import and export power, and the household consumption.
 
-1. Copy the folder `custom_components/simple_pv` to
-   `/config/custom_components/simple_pv` on your Home Assistant.
-2. Restart Home Assistant.
-3. **Settings → Devices & services → Add integration**, search for "OpenEMS".
+The consumption sensor must **not** contain loads that only run on surplus
+(immersion heater, electric heater switched by surplus). Otherwise they distort
+the learned load profile. Appliances like dishwashers belong in it.
 
-To update, replace the folder and restart again.
+**Step 2, PV forecast:** the median forecast is required.
+
+> **Tip:** The [Solcast](https://github.com/BJReplay/ha-solcast-solar)
+> integration gives the best results. It provides a low (P10) and high (P90)
+> forecast in addition to the median, in 30-minute steps for 7 days. Select its
+> "forecast today" sensor; the other days and the P10/P90 values are found
+> automatically. Forecast.Solar and other integrations that feed the energy
+> dashboard work too, with the median only.
+
+You can select separate P10 and P90 sensors if another source provides them.
+
+## What you get
+
+Two devices:
+
+| Device | Entities |
+| --- | --- |
+| *OpenEMS battery* | Full at, Empty at (at current power); settings: usable capacity, efficiency, max power, emergency reserve |
+| *OpenEMS forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute); settings: load factor, reserve buffer, quantile for the control |
+
+All settings are on the device pages and survive restarts.
+
+## Battery forecast card
+
+The integration brings its own dashboard card, no extra installation needed.
+Edit a dashboard → **Add card** → search for **Battery forecast (OpenEMS)**.
+
+```yaml
+type: custom:simple-pv-forecast-card
+hours: 48            # optional, how far ahead to show
+title: Battery       # optional, empty string hides the title
+```
+
+It shows the expected state of charge (P50), the range from the cautious
+(P10, load × 1.25) to the optimistic case (P90, load × 0.8) and the
+emergency reserve.
+
+## Updates
+
+Each test version is published as a GitHub release. It appears under
+**Settings → Updates**. Install it and restart Home Assistant.
+
+## Manual installation
+
+Copy `custom_components/simple_pv` to `/config/custom_components/simple_pv` and
+restart Home Assistant. To update, replace the folder and restart again.
 
 ## Removal
 
-Delete the integration under **Settings → Devices & services**, then remove it in
-the Marketplace (or delete the folder) and restart.
+Delete the integration under **Settings → Devices & services**, remove it in the
+Marketplace (or delete the folder) and restart.
