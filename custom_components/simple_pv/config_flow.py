@@ -14,6 +14,7 @@ from .const import (
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_DISCHARGE_POWER,
     CONF_BATTERY_SOC,
+    CONF_CONSUMPTION_POWER,
     CONF_FORECAST_P10,
     CONF_FORECAST_P50,
     CONF_FORECAST_P90,
@@ -53,6 +54,7 @@ BATTERY_GRID_SCHEMA = vol.Schema(
         vol.Required(CONF_BATTERY_DISCHARGE_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_GRID_IMPORT_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_GRID_EXPORT_POWER): _sensor(SensorDeviceClass.POWER),
+        vol.Required(CONF_CONSUMPTION_POWER): _sensor(SensorDeviceClass.POWER),
     }
 )
 

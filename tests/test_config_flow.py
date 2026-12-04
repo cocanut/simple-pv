@@ -16,6 +16,7 @@ BATTERY_GRID = {
     "battery_discharge_power": "sensor.battery_discharge",
     "grid_import_power": "sensor.grid_import",
     "grid_export_power": "sensor.grid_export",
+    "consumption_power": "sensor.house_power",
 }
 
 
@@ -71,7 +72,9 @@ async def test_only_one_instance(hass: HomeAssistant) -> None:
 
 async def test_setup_and_unload(hass: HomeAssistant) -> None:
     """The entry loads and unloads cleanly."""
-    entry = MockConfigEntry(domain=DOMAIN, data=BATTERY_GRID)
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={**BATTERY_GRID, "forecast_p50": "sensor.forecast"}
+    )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

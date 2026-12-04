@@ -1,9 +1,13 @@
 {
   "domain": "simple_pv",
   "name": "OpenEMS",
-  "codeowners": ["@cocanut"],
+  "codeowners": [
+    "@cocanut"
+  ],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": [
+    "recorder"
+  ],
   "documentation": "https://github.com/cocanut/simple-pv",
   "integration_type": "service",
   "iot_class": "calculated",

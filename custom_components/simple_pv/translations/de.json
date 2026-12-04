@@ -10,7 +10,8 @@
           "battery_charge_power": "Batterie-Ladeleistung",
           "battery_discharge_power": "Batterie-Entladeleistung",
           "grid_import_power": "Netzbezug (Leistung)",
-          "grid_export_power": "Einspeisung (Leistung)"
+          "grid_export_power": "Einspeisung (Leistung)",
+          "consumption_power": "Hausverbrauch ohne steuerbare Verbraucher"
         },
         "data_description": {
           "battery_soc": "Sensor in Prozent.",
@@ -18,7 +19,8 @@
           "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
           "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
           "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
-          "grid_export_power": "Leistung ins Netz, in W oder kW."
+          "grid_export_power": "Leistung ins Netz, in W oder kW.",
+          "consumption_power": "Leistung in W oder kW. Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
         }
       },
       "forecast": {
@@ -38,6 +40,82 @@
     },
     "abort": {
       "single_instance_allowed": "Diese Integration ist schon eingerichtet. Es ist nur eine Instanz möglich."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reserve_today": {
+        "name": "Reserve heute"
+      },
+      "reserve_tomorrow": {
+        "name": "Reserve morgen"
+      },
+      "battery_full_at": {
+        "name": "Geladen um"
+      },
+      "battery_empty_at": {
+        "name": "Entladen um"
+      },
+      "soc_forecast": {
+        "name": "Ladezustand",
+        "state_attributes": {
+          "forecast": {
+            "name": "Verlauf"
+          },
+          "load_profile": {
+            "name": "Lastprofil"
+          },
+          "quantiles_available": {
+            "name": "P10/P90 vorhanden"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "battery_surely_full": {
+        "name": "Batterie wird sicher voll"
+      },
+      "battery_full_tomorrow": {
+        "name": "Batterie wird morgen voll"
+      }
+    },
+    "number": {
+      "load_factor": {
+        "name": "Lastfaktor"
+      },
+      "reserve_buffer": {
+        "name": "Reserve-Puffer"
+      },
+      "battery_efficiency": {
+        "name": "Wirkungsgrad"
+      },
+      "battery_max_power": {
+        "name": "Max. Leistung"
+      },
+      "battery_min_soc": {
+        "name": "Notstrom-Grenze"
+      },
+      "battery_capacity": {
+        "name": "Nutzbare Kapazität"
+      }
+    },
+    "select": {
+      "control_quantile": {
+        "name": "Quantil für die Steuerung",
+        "state": {
+          "p10": "Vorsichtig (P10)",
+          "p50": "Mittel (P50)",
+          "p90": "Optimistisch (P90)"
+        }
+      }
+    }
+  },
+  "device": {
+    "battery": {
+      "name": "{name} Batterie"
+    },
+    "forecast": {
+      "name": "{name} Prognose"
     }
   }
 }

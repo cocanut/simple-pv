@@ -1,0 +1,128 @@
+"""Settings as number entities."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.components.number import (
+    NumberEntityDescription,
+    NumberMode,
+    RestoreNumber,
+)
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import Group, Setting
+from .coordinator import SimplePvConfigEntry, SimplePvCoordinator
+from .entity import SimplePvEntity
+
+
+@dataclass(frozen=True, kw_only=True)
+class SettingDescription(NumberEntityDescription):
+    """Number entity bound to a setting."""
+
+    setting: Setting
+    group: Group
+
+
+NUMBERS: tuple[SettingDescription, ...] = (
+    SettingDescription(
+        key=Setting.CAPACITY,
+        setting=Setting.CAPACITY,
+        group=Group.BATTERY,
+        native_min_value=0.5,
+        native_max_value=200,
+        native_step=0.1,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+    ),
+    SettingDescription(
+        key=Setting.LOAD_FACTOR,
+        setting=Setting.LOAD_FACTOR,
+        group=Group.FORECAST,
+        native_min_value=0.5,
+        native_max_value=2.0,
+        native_step=0.05,
+    ),
+    SettingDescription(
+        key=Setting.RESERVE_BUFFER,
+        setting=Setting.RESERVE_BUFFER,
+        group=Group.FORECAST,
+        native_min_value=0,
+        native_max_value=10,
+        native_step=0.1,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+    ),
+    SettingDescription(
+        key=Setting.EFFICIENCY,
+        setting=Setting.EFFICIENCY,
+        group=Group.BATTERY,
+        native_min_value=50,
+        native_max_value=100,
+        native_step=1,
+        native_unit_of_measurement=PERCENTAGE,
+    ),
+    SettingDescription(
+        key=Setting.MAX_POWER,
+        setting=Setting.MAX_POWER,
+        group=Group.BATTERY,
+        native_min_value=0.5,
+        native_max_value=50,
+        native_step=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+    ),
+    SettingDescription(
+        key=Setting.MIN_SOC,
+        setting=Setting.MIN_SOC,
+        group=Group.BATTERY,
+        native_min_value=0,
+        native_max_value=50,
+        native_step=1,
+        native_unit_of_measurement=PERCENTAGE,
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: SimplePvConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Add the setting numbers."""
+    coordinator = entry.runtime_data
+    async_add_entities(SettingNumber(coordinator, d) for d in NUMBERS)
+
+
+class SettingNumber(SimplePvEntity, RestoreNumber):
+    """A setting that survives restarts."""
+
+    entity_description: SettingDescription
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self, coordinator: SimplePvCoordinator, description: SettingDescription
+    ) -> None:
+        """Bind the description."""
+        super().__init__(coordinator, description.key, description.group)
+        self.entity_description = description
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last value and hand it to the coordinator."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        setting = self.entity_description.setting
+        if last is None or last.native_value is None:
+            return
+        value = last.native_value
+        if value != self.coordinator.settings[setting]:
+            await self.coordinator.async_set_setting(setting, value)
+
+    @property
+    def native_value(self) -> float:
+        """Return the current setting."""
+        return float(self.coordinator.settings[self.entity_description.setting])
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Change the setting."""
+        await self.coordinator.async_set_setting(self.entity_description.setting, value)

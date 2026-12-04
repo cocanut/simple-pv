@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Final
+from datetime import timedelta
+from enum import StrEnum
+from typing import Any, Final
+
+from .core.models import Quantile
 
 DOMAIN: Final = "simple_pv"
 # Display name, a working title. Change it here, in manifest.json and hacs.json.
@@ -15,6 +19,8 @@ CONF_BATTERY_CHARGE_POWER: Final = "battery_charge_power"
 CONF_BATTERY_DISCHARGE_POWER: Final = "battery_discharge_power"
 CONF_GRID_IMPORT_POWER: Final = "grid_import_power"
 CONF_GRID_EXPORT_POWER: Final = "grid_export_power"
+# Household consumption without controllable loads, for the load profile
+CONF_CONSUMPTION_POWER: Final = "consumption_power"
 
 # PV forecast: one median forecast is required, the quantiles are optional
 CONF_FORECAST_P50: Final = "forecast_p50"
@@ -22,3 +28,47 @@ CONF_FORECAST_P10: Final = "forecast_p10"
 CONF_FORECAST_P90: Final = "forecast_p90"
 
 DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
+
+# Load profile: hourly means of the last 14 days, reloaded every hour
+PROFILE_DAYS: Final = 14
+PROFILE_REFRESH: Final = timedelta(hours=1)
+
+# "Battery surely full" switches on after 5 and off after 2 minutes
+SURELY_FULL_ON_DELAY: Final = timedelta(minutes=5)
+SURELY_FULL_OFF_DELAY: Final = timedelta(minutes=2)
+
+# Load factor per state-of-charge curve: cautious, expected, optimistic
+CURVE_LOAD_FACTORS: Final = {
+    Quantile.P10: 1.25,
+    Quantile.P50: 1.0,
+    Quantile.P90: 0.8,
+}
+
+
+class Group(StrEnum):
+    """Devices that group the entities in Home Assistant."""
+
+    BATTERY = "battery"
+    FORECAST = "forecast"
+
+
+class Setting(StrEnum):
+    """Settings shown as number and select entities."""
+
+    CAPACITY = "battery_capacity"
+    CONTROL_QUANTILE = "control_quantile"
+    LOAD_FACTOR = "load_factor"
+    RESERVE_BUFFER = "reserve_buffer"
+    EFFICIENCY = "battery_efficiency"
+    MAX_POWER = "battery_max_power"
+    MIN_SOC = "battery_min_soc"
+
+
+DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
+    Setting.CONTROL_QUANTILE: Quantile.P10.value,
+    Setting.LOAD_FACTOR: 1.25,
+    Setting.RESERVE_BUFFER: 1.0,
+    Setting.EFFICIENCY: 95.0,
+    Setting.MAX_POWER: 5.0,
+    Setting.MIN_SOC: 10.0,
+}

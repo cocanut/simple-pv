@@ -10,7 +10,8 @@
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
-          "grid_export_power": "Grid export power"
+          "grid_export_power": "Grid export power",
+          "consumption_power": "Household consumption without controllable loads"
         },
         "data_description": {
           "battery_soc": "Sensor in percent.",
@@ -18,7 +19,8 @@
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
-          "grid_export_power": "Power fed into the grid, in W or kW."
+          "grid_export_power": "Power fed into the grid, in W or kW.",
+          "consumption_power": "Power in W or kW. The integration learns the load profile from it (hourly means of the last 14 days)."
         }
       },
       "forecast": {
@@ -38,6 +40,82 @@
     },
     "abort": {
       "single_instance_allowed": "This integration is already set up. Only one instance is possible."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reserve_today": {
+        "name": "Reserve today"
+      },
+      "reserve_tomorrow": {
+        "name": "Reserve tomorrow"
+      },
+      "battery_full_at": {
+        "name": "Full at"
+      },
+      "battery_empty_at": {
+        "name": "Empty at"
+      },
+      "soc_forecast": {
+        "name": "State of charge",
+        "state_attributes": {
+          "forecast": {
+            "name": "Forecast"
+          },
+          "load_profile": {
+            "name": "Load profile"
+          },
+          "quantiles_available": {
+            "name": "P10/P90 available"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "battery_surely_full": {
+        "name": "Battery surely full"
+      },
+      "battery_full_tomorrow": {
+        "name": "Battery full tomorrow"
+      }
+    },
+    "number": {
+      "load_factor": {
+        "name": "Load factor"
+      },
+      "reserve_buffer": {
+        "name": "Reserve buffer"
+      },
+      "battery_efficiency": {
+        "name": "Efficiency"
+      },
+      "battery_max_power": {
+        "name": "Max power"
+      },
+      "battery_min_soc": {
+        "name": "Emergency reserve"
+      },
+      "battery_capacity": {
+        "name": "Usable capacity"
+      }
+    },
+    "select": {
+      "control_quantile": {
+        "name": "Quantile for the control",
+        "state": {
+          "p10": "Cautious (P10)",
+          "p50": "Expected (P50)",
+          "p90": "Optimistic (P90)"
+        }
+      }
+    }
+  },
+  "device": {
+    "battery": {
+      "name": "{name} battery"
+    },
+    "forecast": {
+      "name": "{name} forecast"
     }
   }
 }
