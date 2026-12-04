@@ -31,6 +31,8 @@ ignore = [
     "D213",    # conflicts with D212
     "TRY004",  # project convention
     "PLR2004", # magic values are fine in tests and simple thresholds
+    "PLR0913", # calculation functions take many inputs on purpose
+    "PLR0917",
 ]
 
 [tool.ruff.lint.per-file-ignores]
