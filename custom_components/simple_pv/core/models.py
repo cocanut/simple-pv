@@ -44,8 +44,10 @@ class Battery:
     """Battery properties. Energy in kWh, power in kW, SOC in percent."""
 
     capacity_kwh: float
-    efficiency: float = 0.95
-    max_power_kw: float = 5.0
+    charge_efficiency: float = 0.95
+    discharge_efficiency: float = 0.95
+    max_charge_kw: float = 5.0
+    max_discharge_kw: float = 5.0
     min_soc: float = 10.0
 
     @property

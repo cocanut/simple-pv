@@ -189,7 +189,7 @@ if (!customElements.get("simple-pv-forecast-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "simple-pv-forecast-card",
-    name: "Battery forecast (OpenEMS)",
+    name: "Battery forecast (SimplePV)",
     description: "State-of-charge forecast with P10 to P90 range",
     preview: true,
   });

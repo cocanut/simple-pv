@@ -43,8 +43,13 @@ def reserve_today(
     Positive means surplus for appliances, negative means the battery will
     not be full today. Only remaining slots of today with PV are counted;
     the current slot counts with its remaining share.
+
+    Surplus above the maximum charging power cannot go into the battery and
+    is free for loads in any case. It is added only if the battery gets full,
+    so it never hides that the battery stays below full.
     """
     energy = 0.0
+    above_limit = 0.0
     for slot in slots:
         if slot.start.date() != now.date() or slot.start + SLOT <= now:
             continue
@@ -54,11 +59,17 @@ def reserve_today(
         hours = SLOT_HOURS * _remaining_share(slot.start, now)
         net = pv - load.load_kw(slot.start.hour)
         if net > 0:
-            energy += min(net, battery.max_power_kw) * battery.efficiency * hours
+            charged = min(net, battery.max_charge_kw)
+            energy += charged * battery.charge_efficiency * hours
+            above_limit += (net - charged) * hours
         else:
-            energy -= min(-net, battery.max_power_kw) / battery.efficiency * hours
+            drawn = min(-net, battery.max_discharge_kw)
+            energy -= drawn / battery.discharge_efficiency * hours
     missing = (100 - soc) / 100 * battery.capacity_kwh
-    return round(energy - missing, 2)
+    reserve = energy - missing
+    if reserve >= 0:
+        reserve += above_limit
+    return round(reserve, 2)
 
 
 def surely_full(
@@ -68,15 +79,19 @@ def surely_full(
     *,
     currently_on: bool,
     full_soc: float = FULL_SOC,
+    hysteresis: float | None = None,
 ) -> bool:
     """Return whether the battery will be full today for sure.
 
-    Switches on at ``reserve >= buffer`` and off below half the buffer
-    (hysteresis). Always on from ``full_soc`` (default 98 %).
+    Switches on at ``reserve >= buffer`` and off below ``buffer - hysteresis``
+    (default: half the buffer), so a reserve that hovers around the buffer
+    does not switch loads on and off. Always on from ``full_soc`` (98 %).
     """
     if soc >= full_soc:
         return True
-    return reserve >= (buffer / 2 if currently_on else buffer)
+    if hysteresis is None:
+        hysteresis = buffer / 2
+    return reserve >= (buffer - hysteresis if currently_on else buffer)
 
 
 def minutes_until_full(soc: float, battery: Battery, charge_kw: float) -> int | None:
@@ -148,15 +163,20 @@ def simulate(
         pv = slot.pv(quantile)
         net = (pv - load.load_kw(slot.start.hour)) * SLOT_HOURS * share
         net -= _running_energy(running, slot.start, now)
-        limit = battery.max_power_kw * SLOT_HOURS * share
+        hours = SLOT_HOURS * share
         if net > 0:
-            into = min(net, limit)
-            charged = min(into, (battery.capacity_kwh - stored) / battery.efficiency)
-            stored += charged * battery.efficiency
+            into = min(net, battery.max_charge_kw * hours)
+            charged = min(
+                into, (battery.capacity_kwh - stored) / battery.charge_efficiency
+            )
+            stored += charged * battery.charge_efficiency
             unused = into - charged
             export = net - charged
         else:
-            drawn = min(-net, limit) / battery.efficiency
+            drawn = (
+                min(-net, battery.max_discharge_kw * hours)
+                / battery.discharge_efficiency
+            )
             stored = max(stored - drawn, battery.min_kwh)
             unused = 0.0
             export = 0.0

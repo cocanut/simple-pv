@@ -1,6 +1,6 @@
 {
   "domain": "simple_pv",
-  "name": "OpenEMS",
+  "name": "SimplePV",
   "codeowners": [
     "@cocanut"
   ],
@@ -16,5 +16,5 @@
   "issue_tracker": "https://github.com/cocanut/simple-pv/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

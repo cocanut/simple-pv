@@ -42,10 +42,31 @@ class TestReserveToday:
         )
         assert r == pytest.approx(1.31, abs=0.006)
 
-    def test_surplus_capped_at_battery_power(self) -> None:
-        # 2: 9 kW net counts as 5 kW
+    def test_surplus_above_charging_power_is_free(self) -> None:
+        # 2: 9 kW net: 5 kW into the battery (with loss), 4 kW free for loads
         r = reserve_today([slot(NOON, 9.0)], NOON, 100, BATTERY, NO_LOAD, Quantile.P50)
-        assert r == pytest.approx(5 * 0.95 * 0.5, abs=0.006)
+        assert r == pytest.approx(5 * 0.95 * 0.5 + 4 * 0.5, abs=0.006)
+
+    def test_surplus_above_charging_power_does_not_hide_empty_battery(self) -> None:
+        # SOC 50 %: 5 kWh missing, 1 hour at 9 kW fills only 4.75 kWh.
+        # The 4 kW above the limit must not make the reserve positive.
+        slots = [slot(NOON, 9.0), slot(NOON + timedelta(minutes=30), 9.0)]
+        r = reserve_today(slots, NOON, 50, BATTERY, NO_LOAD, Quantile.P50)
+        assert r == pytest.approx(4.75 - 5, abs=0.006)
+
+    def test_separate_charge_and_discharge_values(self) -> None:
+        battery = Battery(
+            capacity_kwh=10,
+            charge_efficiency=0.9,
+            discharge_efficiency=0.8,
+            max_charge_kw=3,
+            max_discharge_kw=2,
+        )
+        surplus = reserve_today([slot(NOON, 4.0)], NOON, 100, battery, NO_LOAD)
+        assert surplus == pytest.approx(3 * 0.9 * 0.5 + 1 * 0.5, abs=0.006)
+        load = LoadModel(profile_w={12: 3000}, factor=1.0)
+        deficit = reserve_today([slot(NOON, 0.001)], NOON, 100, battery, load)
+        assert deficit == pytest.approx(-2 / 0.8 * 0.5, abs=0.006)
 
     def test_deficit_slot(self) -> None:
         # 3: PV tiny, load 1 kW -> about -1 / 0.95 x 0.5 h
@@ -102,6 +123,11 @@ class TestSurelyFull:
         self, reserve: float, soc: float, was_on: bool, expected: bool
     ) -> None:
         assert surely_full(reserve, 1.0, soc, currently_on=was_on) is expected
+
+    def test_hysteresis_is_a_setting(self) -> None:
+        assert surely_full(0.9, 1.0, 50, currently_on=True, hysteresis=0) is False
+        assert surely_full(0.8, 1.0, 50, currently_on=True, hysteresis=0.3) is True
+        assert surely_full(0.6, 1.0, 50, currently_on=True, hysteresis=0.3) is False
 
     def test_buffer_and_full_soc_are_settings(self) -> None:
         assert surely_full(1.5, 2.0, 50, currently_on=False) is False

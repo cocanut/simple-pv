@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Renamed to SimplePV (entity IDs now start with `simplepv_`)
+- Reserve today: PV surplus above the max charging power counts as free for
+  loads (only once the battery gets full)
+- Separate settings for charging and discharging efficiency and max power
+- New setting: reserve hysteresis (0.5 kWh)
+- New documentation of all settings: docs/settings.md
+
 ## 0.2.0
 
 - New settings: fallback load without profile (500 W), full from state of

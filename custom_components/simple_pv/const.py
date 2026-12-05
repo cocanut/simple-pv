@@ -10,7 +10,7 @@ from .core.models import Quantile
 
 DOMAIN: Final = "simple_pv"
 # Display name, a working title. Change it here, in manifest.json and hacs.json.
-NAME: Final = "OpenEMS"
+NAME: Final = "SimplePV"
 
 # Battery and grid measurements (config entry data keys)
 CONF_BATTERY_SOC: Final = "battery_soc"
@@ -55,13 +55,16 @@ class Setting(StrEnum):
     CONTROL_QUANTILE = "control_quantile"
     LOAD_FACTOR = "load_factor"
     RESERVE_BUFFER = "reserve_buffer"
+    RESERVE_HYSTERESIS = "reserve_hysteresis"
     FULL_SOC = "full_soc"
     FALLBACK_LOAD = "fallback_load"
     CURVE_FACTOR_P10 = "curve_factor_p10"
     CURVE_FACTOR_P50 = "curve_factor_p50"
     CURVE_FACTOR_P90 = "curve_factor_p90"
-    EFFICIENCY = "battery_efficiency"
-    MAX_POWER = "battery_max_power"
+    CHARGE_EFFICIENCY = "charge_efficiency"
+    DISCHARGE_EFFICIENCY = "discharge_efficiency"
+    MAX_CHARGE_POWER = "max_charge_power"
+    MAX_DISCHARGE_POWER = "max_discharge_power"
     MIN_SOC = "battery_min_soc"
 
 
@@ -69,13 +72,16 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.CONTROL_QUANTILE: Quantile.P10.value,
     Setting.LOAD_FACTOR: 1.25,
     Setting.RESERVE_BUFFER: 1.0,
+    Setting.RESERVE_HYSTERESIS: 0.5,
     Setting.FULL_SOC: 98.0,
     Setting.FALLBACK_LOAD: 500.0,
     Setting.CURVE_FACTOR_P10: 1.2,
     Setting.CURVE_FACTOR_P50: 1.0,
     Setting.CURVE_FACTOR_P90: 0.8,
-    Setting.EFFICIENCY: 95.0,
-    Setting.MAX_POWER: 5.0,
+    Setting.CHARGE_EFFICIENCY: 95.0,
+    Setting.DISCHARGE_EFFICIENCY: 95.0,
+    Setting.MAX_CHARGE_POWER: 5.0,
+    Setting.MAX_DISCHARGE_POWER: 5.0,
     Setting.MIN_SOC: 10.0,
 }
 

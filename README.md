@@ -1,4 +1,4 @@
-# OpenEMS (working title)
+# SimplePV
 
 A Home Assistant integration that uses your solar power as well as possible:
 
@@ -13,10 +13,6 @@ A Home Assistant integration that uses your solar power as well as possible:
 > **Status:** early development. Version 0.1 contains the battery forecast and
 > its dashboard card. It reads values only and switches nothing. The surplus
 > control and the appliance traffic light follow.
->
-> **Name:** "OpenEMS" is a working title. It clashes with the existing
-> [OpenEMS](https://openems.io) project and will change before the first public
-> release. The technical domain `simple_pv` stays.
 
 ## Requirements
 
@@ -29,7 +25,8 @@ A Home Assistant integration that uses your solar power as well as possible:
 ## Installation
 
 Via the Home Assistant Marketplace (HACS) as a custom repository, see
-[docs/installation.md](docs/installation.md).
+[docs/installation.md](docs/installation.md). All settings are explained in
+[docs/settings.md](docs/settings.md).
 
 ## Tests
 

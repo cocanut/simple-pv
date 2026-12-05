@@ -10,7 +10,7 @@ public GitHub repositories.
 3. Repository `https://github.com/cocanut/simple-pv`, type **Integration**, **Add**.
 4. Open the repository in the list and select **Download**.
 5. Restart Home Assistant.
-6. **Settings → Devices & services → Add integration**, search for "OpenEMS".
+6. **Settings → Devices & services → Add integration**, search for "SimplePV".
 
 ## Setup wizard
 
@@ -38,38 +38,27 @@ Two devices:
 
 | Device | Entities |
 | --- | --- |
-| *OpenEMS battery* | Full at, Empty at (at current power) |
-| *OpenEMS forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute), Inputs (diagnostic) |
+| *SimplePV battery* | Full at, Empty at (at the current power) |
+| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute), Inputs (diagnostic) |
 
-### Settings
+## Settings
 
-All settings are on the device pages and survive restarts.
+All settings are number or select entities on the device pages. They take
+effect at once and survive restarts. See [settings.md](settings.md) for every
+setting with its default, unit and effect.
 
-| Device | Setting | Default | Used for |
-| --- | --- | --- | --- |
-| battery | Usable capacity | from the wizard | all calculations |
-| battery | Efficiency | 95 % | charging and discharging losses |
-| battery | Max power | 5 kW | battery charging/discharging limit |
-| battery | Emergency reserve | 10 % | lowest state of charge, "Empty at" |
-| forecast | Quantile for the control | P10 | reserve today |
-| forecast | Load factor control | 1.25 | reserve today and tomorrow |
-| forecast | Reserve buffer | 1 kWh | "battery surely full" switches on above it, off below half |
-| forecast | Full from state of charge | 98 % | "battery surely full" is always on from here |
-| forecast | Fallback load without profile | 500 W | hours without learned load |
-| forecast | Load factor curve P10 / P50 / P90 | 1.2 / 1.0 / 0.8 | state-of-charge curves |
+## When an input fails
 
-### When an input fails
-
-If an input sensor is unknown, unavailable, not a number or out of range, the
-values depending on it become *unknown* and the diagnostic sensor **Inputs**
-shows *problem* with the affected entity in its attribute. Everything else keeps
-working. If the PV forecast disappears, the last good forecast is used for up to
-one hour.
+If an input sensor is missing, unknown, unavailable, not a number or out of
+range, only the values that depend on it become *unknown*. The diagnostic
+sensor **Inputs** then shows *problem* and names the entity in its attribute.
+Everything else keeps working. If the PV forecast disappears, the last good
+forecast is used for up to one hour.
 
 ## Battery forecast card
 
 The integration brings its own dashboard card, no extra installation needed.
-Edit a dashboard → **Add card** → search for **Battery forecast (OpenEMS)**.
+Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
 
 ```yaml
 type: custom:simple-pv-forecast-card

@@ -169,8 +169,10 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         """Battery properties from the settings."""
         return Battery(
             capacity_kwh=self._setting(Setting.CAPACITY),
-            efficiency=self._setting(Setting.EFFICIENCY) / 100,
-            max_power_kw=self._setting(Setting.MAX_POWER),
+            charge_efficiency=self._setting(Setting.CHARGE_EFFICIENCY) / 100,
+            discharge_efficiency=self._setting(Setting.DISCHARGE_EFFICIENCY) / 100,
+            max_charge_kw=self._setting(Setting.MAX_CHARGE_POWER),
+            max_discharge_kw=self._setting(Setting.MAX_DISCHARGE_POWER),
             min_soc=self._setting(Setting.MIN_SOC),
         )
 
@@ -338,6 +340,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             soc,
             currently_on=self._surely_full.state,
             full_soc=full_soc,
+            hysteresis=self._setting(Setting.RESERVE_HYSTERESIS),
         )
         data.surely_full = self._surely_full.update(raw_full, now)
 

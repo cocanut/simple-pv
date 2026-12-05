@@ -98,12 +98,6 @@
       "reserve_buffer": {
         "name": "Reserve-Puffer"
       },
-      "battery_efficiency": {
-        "name": "Wirkungsgrad"
-      },
-      "battery_max_power": {
-        "name": "Max. Leistung"
-      },
       "battery_min_soc": {
         "name": "Notstrom-Grenze"
       },
@@ -124,6 +118,21 @@
       },
       "curve_factor_p90": {
         "name": "Lastfaktor Kurve P90"
+      },
+      "charge_efficiency": {
+        "name": "Wirkungsgrad Laden"
+      },
+      "discharge_efficiency": {
+        "name": "Wirkungsgrad Entladen"
+      },
+      "max_charge_power": {
+        "name": "Max. Ladeleistung"
+      },
+      "max_discharge_power": {
+        "name": "Max. Entladeleistung"
+      },
+      "reserve_hysteresis": {
+        "name": "Reserve-Hysterese"
       }
     },
     "select": {

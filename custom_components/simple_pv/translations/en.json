@@ -98,12 +98,6 @@
       "reserve_buffer": {
         "name": "Reserve buffer"
       },
-      "battery_efficiency": {
-        "name": "Efficiency"
-      },
-      "battery_max_power": {
-        "name": "Max power"
-      },
       "battery_min_soc": {
         "name": "Emergency reserve"
       },
@@ -124,6 +118,21 @@
       },
       "curve_factor_p90": {
         "name": "Load factor curve P90"
+      },
+      "charge_efficiency": {
+        "name": "Charging efficiency"
+      },
+      "discharge_efficiency": {
+        "name": "Discharging efficiency"
+      },
+      "max_charge_power": {
+        "name": "Max charging power"
+      },
+      "max_discharge_power": {
+        "name": "Max discharging power"
+      },
+      "reserve_hysteresis": {
+        "name": "Reserve hysteresis"
       }
     },
     "select": {

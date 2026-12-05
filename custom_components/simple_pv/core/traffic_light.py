@@ -54,13 +54,13 @@ def earliest_start(
     reserve before unused PV has refilled the gap.
     """
     for i, slot in enumerate(sim):
-        gap = energy_kwh / battery.efficiency
+        gap = energy_kwh / battery.discharge_efficiency
         ok = True
         for later in sim[i:]:
             if later.soc_kwh - gap < battery.min_kwh - _EPSILON:
                 ok = False
                 break
-            gap -= later.unused_kwh * battery.efficiency
+            gap -= later.unused_kwh * battery.charge_efficiency
             if gap <= 0:
                 break
         if ok:

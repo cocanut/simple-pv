@@ -75,14 +75,14 @@ async def setup(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
 async def test_reserve_today_uses_p10_and_fallback_load(hass: HomeAssistant) -> None:
     # No statistics yet: load 500 W x 1.25. P10 2 kW -> 1.375 kW net,
     # x 0.95 x 0.5 h x 16 slots = 10.45 kWh, minus 5 kWh missing.
-    state = hass.states.get("sensor.openems_forecast_reserve_today")
+    state = hass.states.get("sensor.simplepv_forecast_reserve_today")
     assert state is not None
     assert float(state.state) == pytest.approx(5.45, abs=0.01)
 
 
 @pytest.mark.usefixtures("setup")
 async def test_full_at_from_charging_power(hass: HomeAssistant) -> None:
-    state = hass.states.get("sensor.openems_battery_full_at")
+    state = hass.states.get("sensor.simplepv_battery_full_at")
     assert state is not None
     assert dt_util.parse_datetime(state.state) == datetime(
         2026, 6, 1, 10, 0, tzinfo=dt_util.UTC
@@ -91,7 +91,7 @@ async def test_full_at_from_charging_power(hass: HomeAssistant) -> None:
 
 @pytest.mark.usefixtures("setup")
 async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
-    forecast = hass.states.get("sensor.openems_forecast_state_of_charge")
+    forecast = hass.states.get("sensor.simplepv_forecast_state_of_charge")
     assert forecast is not None
     assert forecast.attributes["quantiles_available"] is True
     curve = forecast.attributes["forecast"]
@@ -102,10 +102,10 @@ async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
     assert all(p["p10"] <= p["p90"] for p in curve)
     assert float(forecast.state) == 100.0
 
-    tomorrow = hass.states.get("binary_sensor.openems_forecast_battery_full_tomorrow")
+    tomorrow = hass.states.get("binary_sensor.simplepv_forecast_battery_full_tomorrow")
     assert tomorrow is not None
     assert tomorrow.state == "on"
-    reserve = hass.states.get("sensor.openems_forecast_reserve_tomorrow")
+    reserve = hass.states.get("sensor.simplepv_forecast_reserve_tomorrow")
     assert reserve is not None
     assert float(reserve.state) > 0
 
@@ -116,13 +116,13 @@ async def test_settings_change_the_result(hass: HomeAssistant) -> None:
         "select",
         "select_option",
         {
-            "entity_id": "select.openems_forecast_quantile_for_the_control",
+            "entity_id": "select.simplepv_forecast_quantile_for_the_control",
             "option": "p50",
         },
         blocking=True,
     )
     await hass.async_block_till_done()
-    state = hass.states.get("sensor.openems_forecast_reserve_today")
+    state = hass.states.get("sensor.simplepv_forecast_reserve_today")
     assert state is not None
     # P50 3 kW -> 2.375 kW net x 0.95 x 0.5 x 16 = 18.05, minus 5
     assert float(state.state) == pytest.approx(13.05, abs=0.01)
@@ -132,7 +132,7 @@ async def test_settings_change_the_result(hass: HomeAssistant) -> None:
 async def test_surely_full_switches_on_after_five_minutes(
     hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:
-    sensor = "binary_sensor.openems_forecast_battery_surely_full"
+    sensor = "binary_sensor.simplepv_forecast_battery_surely_full"
     state = hass.states.get(sensor)
     assert state is not None
     assert state.state == "off"
@@ -159,24 +159,24 @@ def value(hass: HomeAssistant, entity_id: str) -> str:
     return state.state
 
 
-RESERVE = "sensor.openems_forecast_reserve_today"
-STATUS = "sensor.openems_forecast_inputs"
+RESERVE = "sensor.simplepv_forecast_reserve_today"
+STATUS = "sensor.simplepv_forecast_inputs"
 
 
 @pytest.mark.usefixtures("setup")
 async def test_fallback_load_is_a_setting(hass: HomeAssistant) -> None:
     # 1000 W x 1.25 -> P10 2 kW leaves 0.75 kW x 0.95 x 0.5 x 16 = 5.7, minus 5
     await set_number(
-        hass, "number.openems_forecast_fallback_load_without_profile", 1000
+        hass, "number.simplepv_forecast_fallback_load_without_profile", 1000
     )
     assert float(value(hass, RESERVE)) == pytest.approx(0.7, abs=0.01)
 
 
 @pytest.mark.usefixtures("setup")
 async def test_curve_load_factors_are_settings(hass: HomeAssistant) -> None:
-    sensor = "sensor.openems_forecast_state_of_charge"
+    sensor = "sensor.simplepv_forecast_state_of_charge"
     before = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
-    await set_number(hass, "number.openems_forecast_load_factor_curve_p10", 2.0)
+    await set_number(hass, "number.simplepv_forecast_load_factor_curve_p10", 2.0)
     after = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
     assert after < before
 
@@ -210,7 +210,7 @@ async def test_bad_soc_makes_values_unknown(
     await refresh(hass)
     assert value(hass, RESERVE) == "unknown"
     assert (
-        value(hass, "binary_sensor.openems_forecast_battery_surely_full") == "unknown"
+        value(hass, "binary_sensor.simplepv_forecast_battery_surely_full") == "unknown"
     )
     assert value(hass, STATUS) == "problem"
     status = hass.states.get(STATUS)
@@ -227,7 +227,7 @@ async def test_bad_soc_makes_values_unknown(
 async def test_removed_power_sensor_only_affects_its_value(hass: HomeAssistant) -> None:
     hass.states.async_remove("sensor.charge")
     await refresh(hass)
-    assert value(hass, "sensor.openems_battery_full_at") == "unknown"
+    assert value(hass, "sensor.simplepv_battery_full_at") == "unknown"
     assert value(hass, RESERVE) != "unknown"
     status = hass.states.get(STATUS)
     assert status is not None
@@ -238,10 +238,10 @@ async def test_removed_power_sensor_only_affects_its_value(hass: HomeAssistant) 
 async def test_negative_and_kw_power_values(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.charge", "-300", {"unit_of_measurement": "W"})
     await refresh(hass)
-    assert value(hass, "sensor.openems_battery_full_at") == "unknown"
+    assert value(hass, "sensor.simplepv_battery_full_at") == "unknown"
     hass.states.async_set("sensor.charge", "2.5", {"unit_of_measurement": "kW"})
     await refresh(hass)
-    assert value(hass, "sensor.openems_battery_full_at") != "unknown"
+    assert value(hass, "sensor.simplepv_battery_full_at") != "unknown"
 
 
 @pytest.mark.usefixtures("setup")
