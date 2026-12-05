@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, UnitOfEnergy
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -32,14 +32,6 @@ class ForecastSensorDescription(SensorEntityDescription):
 
 def _tomorrow_reserve(data: ForecastData) -> float | None:
     return data.tomorrow.reserve_kwh if data.tomorrow else None
-
-
-def _highest_today(data: ForecastData) -> float | None:
-    if not data.curve:
-        return None
-    today = data.curve[0].time.date()
-    values = [p.p50 for p in data.curve if p.time.date() == today]
-    return max(values, default=None)
 
 
 SENSORS: tuple[ForecastSensorDescription, ...] = (
@@ -83,6 +75,7 @@ async def async_setup_entry(
         [
             *(ForecastSensor(coordinator, d) for d in SENSORS),
             SocForecastSensor(coordinator, "soc_forecast", Group.FORECAST),
+            InputStatusSensor(coordinator, "input_status", Group.FORECAST),
         ]
     )
 
@@ -120,7 +113,7 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         """Return the highest expected (P50) state of charge today."""
-        return _highest_today(self.coordinator.data)
+        return self.coordinator.data.highest_today
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -131,11 +124,35 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
             "forecast": [
                 {
                     "time": p.time.isoformat(),
-                    "p10": p.p10,
-                    "p50": p.p50,
-                    "p90": p.p90,
+                    **{
+                        k: v
+                        for k, v in (("p10", p.p10), ("p50", p.p50), ("p90", p.p90))
+                        if v is not None
+                    },
                 }
                 for p in data.curve
             ],
             "load_profile": {str(h): w for h, w in data.profile_w.items()},
         }
+
+
+class InputStatusSensor(SimplePvEntity, SensorEntity):
+    """Diagnostic: are all inputs usable? Attribute lists the problems."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: Any, key: str, group: Group) -> None:
+        """Offer the two states."""
+        super().__init__(coordinator, key, group)
+        self._attr_options = ["ok", "problem"]
+
+    @property
+    def native_value(self) -> str:
+        """Return ok or problem."""
+        return "problem" if self.coordinator.data.problems else "ok"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the problem per entity."""
+        return {"problems": dict(self.coordinator.data.problems)}

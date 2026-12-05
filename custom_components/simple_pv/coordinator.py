@@ -1,10 +1,22 @@
-"""Coordinator: reads inputs and runs the calculation cores every minute."""
+"""Coordinator: reads inputs and runs the calculation cores every minute.
+
+Robustness rules:
+- A missing, unknown or implausible input never raises. Values that depend on
+  it become unknown; the "inputs" diagnostic sensor names the problem.
+- If the PV forecast disappears briefly (for example after a restart of the
+  forecast integration), the last good forecast is used for up to one hour.
+- If the statistics cannot be read, the last load profile is kept.
+- Any unexpected error marks the entities unavailable for that minute instead
+  of stopping the integration.
+"""
 
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from enum import StrEnum
 from typing import Any
 
 from homeassistant.components.recorder.statistics import statistics_during_period
@@ -17,7 +29,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.recorder import get_instance
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -29,9 +41,10 @@ from .const import (
     CONF_FORECAST_P10,
     CONF_FORECAST_P50,
     CONF_FORECAST_P90,
-    CURVE_LOAD_FACTORS,
+    CURVE_FACTORS,
     DEFAULT_SETTINGS,
     DOMAIN,
+    FORECAST_HOLD,
     PROFILE_DAYS,
     PROFILE_REFRESH,
     SURELY_FULL_OFF_DELAY,
@@ -40,6 +53,7 @@ from .const import (
 )
 from .core.forecast import (
     DayOutlook,
+    SimSlot,
     day_outlook,
     minutes_until_empty,
     minutes_until_full,
@@ -47,7 +61,7 @@ from .core.forecast import (
     simulate,
     surely_full,
 )
-from .core.load_profile import hourly_profile, overall_mean
+from .core.load_profile import hourly_profile
 from .core.models import Battery, ForecastSlot, LoadModel, Quantile
 from .forecast_source import async_read_forecast, fill_gaps, merge_quantiles
 
@@ -56,14 +70,26 @@ _LOGGER = logging.getLogger(__name__)
 type SimplePvConfigEntry = ConfigEntry[SimplePvCoordinator]
 
 
+class Problem(StrEnum):
+    """Why an input could not be used."""
+
+    MISSING = "missing"  # entity does not exist
+    UNAVAILABLE = "unavailable"  # unknown or unavailable
+    NOT_A_NUMBER = "not_a_number"
+    OUT_OF_RANGE = "out_of_range"
+    NO_FORECAST = "no_forecast"
+    STALE_FORECAST = "stale_forecast"  # using the last good forecast
+    NO_STATISTICS = "no_statistics"  # load profile could not be read
+
+
 @dataclass
 class CurvePoint:
-    """Forecast state of charge (percent) per quantile at one time."""
+    """Forecast state of charge (percent) at one time; None = not shown."""
 
     time: datetime
-    p10: float
-    p50: float
-    p90: float
+    p10: float | None = None
+    p50: float | None = None
+    p90: float | None = None
 
 
 @dataclass
@@ -72,13 +98,15 @@ class ForecastData:
 
     soc: float | None = None
     reserve_today: float | None = None
-    surely_full: bool = False
+    surely_full: bool | None = None
     tomorrow: DayOutlook | None = None
+    highest_today: float | None = None
     full_at: datetime | None = None
     empty_at: datetime | None = None
     curve: list[CurvePoint] = field(default_factory=list)
     has_quantiles: bool = False
     profile_w: dict[int, float] = field(default_factory=dict)
+    problems: dict[str, Problem] = field(default_factory=dict)
 
 
 @dataclass
@@ -122,8 +150,10 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             Setting.CAPACITY: float(entry.data[CONF_BATTERY_CAPACITY]),
         }
         self._profile: dict[int, float] = {}
-        self._profile_mean: float | None = None
         self._profile_loaded: datetime | None = None
+        self._profile_ok = True
+        self._last_slots: list[ForecastSlot] = []
+        self._last_slots_at: datetime | None = None
         self._surely_full = _Debounce(SURELY_FULL_ON_DELAY, SURELY_FULL_OFF_DELAY)
 
     async def async_set_setting(self, key: Setting, value: Any) -> None:
@@ -131,135 +161,227 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self.settings[key] = value
         await self.async_request_refresh()
 
+    def _setting(self, key: Setting) -> float:
+        return float(self.settings[key])
+
     @property
     def battery(self) -> Battery:
-        """Battery properties from configuration and settings."""
+        """Battery properties from the settings."""
         return Battery(
-            capacity_kwh=float(self.settings[Setting.CAPACITY]),
-            efficiency=float(self.settings[Setting.EFFICIENCY]) / 100,
-            max_power_kw=float(self.settings[Setting.MAX_POWER]),
-            min_soc=float(self.settings[Setting.MIN_SOC]),
+            capacity_kwh=self._setting(Setting.CAPACITY),
+            efficiency=self._setting(Setting.EFFICIENCY) / 100,
+            max_power_kw=self._setting(Setting.MAX_POWER),
+            min_soc=self._setting(Setting.MIN_SOC),
         )
 
     def _load(self, factor: float) -> LoadModel:
         return LoadModel(
             profile_w=self._profile,
-            fallback_w=self._profile_mean or 500.0,
+            fallback_w=self._setting(Setting.FALLBACK_LOAD),
             factor=factor,
         )
 
-    def _number(self, key: str) -> float | None:
+    # ----------------------------------------------------------------- inputs
+
+    def _read(
+        self, key: str, problems: dict[str, Problem]
+    ) -> tuple[float, str | None] | None:
+        """Return (value, unit) of an input entity, or None and note why."""
         entity_id = self.config_entry.data.get(key)
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        if not entity_id:
+            return None
+        state = self.hass.states.get(entity_id)
+        if state is None:
+            problems[entity_id] = Problem.MISSING
+            return None
+        if state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE, ""):
+            problems[entity_id] = Problem.UNAVAILABLE
             return None
         try:
-            return float(state.state)
+            value = float(state.state)
         except ValueError:
+            problems[entity_id] = Problem.NOT_A_NUMBER
             return None
+        if not math.isfinite(value):
+            problems[entity_id] = Problem.NOT_A_NUMBER
+            return None
+        return value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
 
-    def _power_kw(self, key: str) -> float | None:
-        value = self._number(key)
-        if value is None:
+    def _soc(self, problems: dict[str, Problem]) -> float | None:
+        read = self._read(CONF_BATTERY_SOC, problems)
+        if read is None:
             return None
-        entity_id = self.config_entry.data[key]
-        state = self.hass.states.get(entity_id)
-        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
-        return value if unit == UnitOfPower.KILO_WATT else value / 1000
+        value, _ = read
+        if not 0 <= value <= 100:
+            problems[self.config_entry.data[CONF_BATTERY_SOC]] = Problem.OUT_OF_RANGE
+            return None
+        return value
+
+    def _power_kw(self, key: str, problems: dict[str, Problem]) -> float | None:
+        """Power in kW; W, kW and MW are converted, negative values count as 0."""
+        read = self._read(key, problems)
+        if read is None:
+            return None
+        value, unit = read
+        factors: dict[str, float] = {
+            UnitOfPower.KILO_WATT: 1.0,
+            UnitOfPower.MEGA_WATT: 1000.0,
+        }
+        factor = factors.get(str(unit), 0.001)
+        return max(value * factor, 0.0)
 
     async def _async_load_profile(self, now: datetime) -> None:
         if self._profile_loaded and now - self._profile_loaded < PROFILE_REFRESH:
             return
+        self._profile_loaded = now
         entity_id = self.config_entry.data[CONF_CONSUMPTION_POWER]
         start = dt_util.as_utc(now - timedelta(days=PROFILE_DAYS))
-        stats = await get_instance(self.hass).async_add_executor_job(
-            statistics_during_period,
-            self.hass,
-            start,
-            None,
-            {entity_id},
-            "hour",
-            {"power": UnitOfPower.WATT},
-            {"mean"},
-        )
+        try:
+            stats = await get_instance(self.hass).async_add_executor_job(
+                statistics_during_period,
+                self.hass,
+                start,
+                None,
+                {entity_id},
+                "hour",
+                {"power": UnitOfPower.WATT},
+                {"mean"},
+            )
+        except Exception:
+            _LOGGER.warning("Could not read statistics of %s", entity_id, exc_info=True)
+            self._profile_ok = False
+            return
         samples = [
             (dt_util.as_local(dt_util.utc_from_timestamp(row["start"])), mean)
             for row in stats.get(entity_id, [])
             if (mean := row.get("mean")) is not None
         ]
         self._profile = hourly_profile(samples)
-        self._profile_mean = overall_mean(samples)
-        self._profile_loaded = now
+        self._profile_ok = True
 
-    async def _async_slots(self, now: datetime) -> tuple[list[ForecastSlot], bool]:
-        data = self.config_entry.data
-        median = await async_read_forecast(self.hass, data[CONF_FORECAST_P50])
-        low = (
-            await async_read_forecast(self.hass, data[CONF_FORECAST_P10])
-            if data.get(CONF_FORECAST_P10)
-            else None
-        )
-        high = (
-            await async_read_forecast(self.hass, data[CONF_FORECAST_P90])
-            if data.get(CONF_FORECAST_P90)
-            else None
-        )
+    async def _async_source(self, key: str) -> list[ForecastSlot] | None:
+        entity_id = self.config_entry.data.get(key)
+        if not entity_id:
+            return None
+        try:
+            return await async_read_forecast(self.hass, entity_id)
+        except Exception:
+            _LOGGER.warning("Could not read forecast of %s", entity_id, exc_info=True)
+            return []
+
+    async def _async_slots(
+        self, now: datetime, problems: dict[str, Problem]
+    ) -> list[ForecastSlot]:
+        median = await self._async_source(CONF_FORECAST_P50) or []
+        low = await self._async_source(CONF_FORECAST_P10)
+        high = await self._async_source(CONF_FORECAST_P90)
         slots = fill_gaps(merge_quantiles(median, low, high), now)
-        has_quantiles = any(s.p10 is not None or s.p90 is not None for s in slots)
-        return slots, has_quantiles
+        if slots:
+            self._last_slots, self._last_slots_at = slots, now
+            return slots
+        entity_id = self.config_entry.data[CONF_FORECAST_P50]
+        if self._last_slots_at and now - self._last_slots_at <= FORECAST_HOLD:
+            problems[entity_id] = Problem.STALE_FORECAST
+            return fill_gaps(self._last_slots, now)
+        problems[entity_id] = Problem.NO_FORECAST
+        return []
+
+    # ------------------------------------------------------------ calculation
 
     async def _async_update_data(self) -> ForecastData:
+        try:
+            return await self._async_calculate()
+        except Exception as err:
+            _LOGGER.exception("Battery forecast failed")
+            raise UpdateFailed(str(err)) from err
+
+    async def _async_calculate(self) -> ForecastData:
         now = dt_util.now()
+        problems: dict[str, Problem] = {}
         await self._async_load_profile(now)
+        if not self._profile_ok:
+            problems[self.config_entry.data[CONF_CONSUMPTION_POWER]] = (
+                Problem.NO_STATISTICS
+            )
         battery = self.battery
-        soc = self._number(CONF_BATTERY_SOC)
-        charge = self._power_kw(CONF_BATTERY_CHARGE_POWER)
-        discharge = self._power_kw(CONF_BATTERY_DISCHARGE_POWER)
-        slots, has_quantiles = await self._async_slots(now)
-        factor = float(self.settings[Setting.LOAD_FACTOR])
-        data = ForecastData(has_quantiles=has_quantiles, profile_w=self._profile)
+        soc = self._soc(problems)
+        charge = self._power_kw(CONF_BATTERY_CHARGE_POWER, problems)
+        discharge = self._power_kw(CONF_BATTERY_DISCHARGE_POWER, problems)
+        slots = await self._async_slots(now, problems)
+        data = ForecastData(
+            soc=soc,
+            has_quantiles=any(s.p10 is not None or s.p90 is not None for s in slots),
+            profile_w=self._profile,
+            problems=problems,
+        )
         if soc is None:
             return data
-        data.soc = soc
 
-        if minutes := minutes_until_full(soc, battery, charge or 0):
-            data.full_at = now + timedelta(minutes=minutes)
-        if minutes := minutes_until_empty(soc, battery, discharge or 0):
-            data.empty_at = now + timedelta(minutes=minutes)
+        if charge is not None and (m := minutes_until_full(soc, battery, charge)):
+            data.full_at = now + timedelta(minutes=m)
+        if discharge is not None and (
+            m := minutes_until_empty(soc, battery, discharge)
+        ):
+            data.empty_at = now + timedelta(minutes=m)
 
         if not slots:
             return data
+        full_soc = self._setting(Setting.FULL_SOC)
+        control_load = self._load(self._setting(Setting.LOAD_FACTOR))
         quantile = Quantile(self.settings[Setting.CONTROL_QUANTILE])
         data.reserve_today = reserve_today(
-            slots, now, soc, battery, self._load(factor), quantile
+            slots, now, soc, battery, control_load, quantile
         )
         raw_full = surely_full(
             data.reserve_today,
-            float(self.settings[Setting.RESERVE_BUFFER]),
+            self._setting(Setting.RESERVE_BUFFER),
             soc,
             currently_on=self._surely_full.state,
+            full_soc=full_soc,
         )
         data.surely_full = self._surely_full.update(raw_full, now)
 
-        curves = {
-            q: simulate(slots, now, soc, battery, self._load(f), q)
-            for q, f in CURVE_LOAD_FACTORS.items()
-        }
-        median_sim = simulate(slots, now, soc, battery, self._load(factor))
-        data.tomorrow = day_outlook(median_sim, now + timedelta(days=1), battery)
-        cap = battery.capacity_kwh
-        data.curve = [
-            CurvePoint(
-                time=p50.start,
-                p10=round(p10.soc_kwh / cap * 100, 1),
-                p50=round(p50.soc_kwh / cap * 100, 1),
-                p90=round(p90.soc_kwh / cap * 100, 1),
-            )
-            for p10, p50, p90 in zip(
-                curves[Quantile.P10],
-                curves[Quantile.P50],
-                curves[Quantile.P90],
-                strict=True,
-            )
-        ]
+        median = simulate(slots, now, soc, battery, control_load, Quantile.P50)
+        tomorrow = now + timedelta(days=1)
+        data.tomorrow = day_outlook(median, tomorrow, battery, full_soc)
+        data.highest_today = self._highest_today(median, now, battery)
+        data.curve = self._curve(slots, now, soc, battery, data.has_quantiles)
         return data
+
+    @staticmethod
+    def _highest_today(
+        sim: list[SimSlot], now: datetime, battery: Battery
+    ) -> float | None:
+        today = [s.soc_kwh for s in sim if s.start.date() == now.date()]
+        if not today:
+            return None
+        return round(max(today) / battery.capacity_kwh * 100, 1)
+
+    def _curve(
+        self,
+        slots: list[ForecastSlot],
+        now: datetime,
+        soc: float,
+        battery: Battery,
+        has_quantiles: bool,
+    ) -> list[CurvePoint]:
+        """P10 and P90 curves with quantiles, otherwise the P50 curve."""
+        wanted = [Quantile.P10, Quantile.P90] if has_quantiles else [Quantile.P50]
+        sims = {
+            q: simulate(
+                slots,
+                now,
+                soc,
+                battery,
+                self._load(self._setting(CURVE_FACTORS[q])),
+                q,
+            )
+            for q in wanted
+        }
+        first = sims[wanted[0]]
+        cap = battery.capacity_kwh
+        points = [CurvePoint(time=s.start) for s in first]
+        for q, sim in sims.items():
+            for point, sim_slot in zip(points, sim, strict=True):
+                setattr(point, q.value, round(sim_slot.soc_kwh / cap * 100, 1))
+        return points

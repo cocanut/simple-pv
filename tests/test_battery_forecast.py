@@ -97,7 +97,9 @@ async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
     curve = forecast.attributes["forecast"]
     # gapless from 10:00 today to midnight after tomorrow: 28 + 48 slots
     assert len(curve) == 76
-    assert all(p["p10"] <= p["p50"] <= p["p90"] for p in curve)
+    # with quantiles only the P10 and P90 curves are shown
+    assert all(set(p) == {"time", "p10", "p90"} for p in curve)
+    assert all(p["p10"] <= p["p90"] for p in curve)
     assert float(forecast.state) == 100.0
 
     tomorrow = hass.states.get("binary_sensor.openems_forecast_battery_full_tomorrow")
@@ -142,3 +144,134 @@ async def test_surely_full_switches_on_after_five_minutes(
     state = hass.states.get(sensor)
     assert state is not None
     assert state.state == "on"
+
+
+async def set_number(hass: HomeAssistant, entity_id: str, value: float) -> None:
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": value}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+def value(hass: HomeAssistant, entity_id: str) -> str:
+    state = hass.states.get(entity_id)
+    assert state is not None, entity_id
+    return state.state
+
+
+RESERVE = "sensor.openems_forecast_reserve_today"
+STATUS = "sensor.openems_forecast_inputs"
+
+
+@pytest.mark.usefixtures("setup")
+async def test_fallback_load_is_a_setting(hass: HomeAssistant) -> None:
+    # 1000 W x 1.25 -> P10 2 kW leaves 0.75 kW x 0.95 x 0.5 x 16 = 5.7, minus 5
+    await set_number(
+        hass, "number.openems_forecast_fallback_load_without_profile", 1000
+    )
+    assert float(value(hass, RESERVE)) == pytest.approx(0.7, abs=0.01)
+
+
+@pytest.mark.usefixtures("setup")
+async def test_curve_load_factors_are_settings(hass: HomeAssistant) -> None:
+    sensor = "sensor.openems_forecast_state_of_charge"
+    before = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
+    await set_number(hass, "number.openems_forecast_load_factor_curve_p10", 2.0)
+    after = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
+    assert after < before
+
+
+@pytest.mark.usefixtures("setup")
+async def test_status_ok(hass: HomeAssistant) -> None:
+    assert value(hass, STATUS) == "ok"
+
+
+async def refresh(hass: HomeAssistant) -> None:
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("setup")
+@pytest.mark.parametrize(
+    ("soc", "problem"),
+    [
+        ("unavailable", "unavailable"),
+        ("unknown", "unavailable"),
+        ("abc", "not_a_number"),
+        ("150", "out_of_range"),
+        ("nan", "not_a_number"),
+    ],
+)
+async def test_bad_soc_makes_values_unknown(
+    hass: HomeAssistant, soc: str, problem: str
+) -> None:
+    hass.states.async_set("sensor.soc", soc)
+    await refresh(hass)
+    assert value(hass, RESERVE) == "unknown"
+    assert (
+        value(hass, "binary_sensor.openems_forecast_battery_surely_full") == "unknown"
+    )
+    assert value(hass, STATUS) == "problem"
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.attributes["problems"] == {"sensor.soc": problem}
+    # and it recovers
+    hass.states.async_set("sensor.soc", "50")
+    await refresh(hass)
+    assert value(hass, STATUS) == "ok"
+    assert value(hass, RESERVE) != "unknown"
+
+
+@pytest.mark.usefixtures("setup")
+async def test_removed_power_sensor_only_affects_its_value(hass: HomeAssistant) -> None:
+    hass.states.async_remove("sensor.charge")
+    await refresh(hass)
+    assert value(hass, "sensor.openems_battery_full_at") == "unknown"
+    assert value(hass, RESERVE) != "unknown"
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.attributes["problems"] == {"sensor.charge": "missing"}
+
+
+@pytest.mark.usefixtures("setup")
+async def test_negative_and_kw_power_values(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.charge", "-300", {"unit_of_measurement": "W"})
+    await refresh(hass)
+    assert value(hass, "sensor.openems_battery_full_at") == "unknown"
+    hass.states.async_set("sensor.charge", "2.5", {"unit_of_measurement": "kW"})
+    await refresh(hass)
+    assert value(hass, "sensor.openems_battery_full_at") != "unknown"
+
+
+@pytest.mark.usefixtures("setup")
+async def test_forecast_outage_uses_last_forecast_for_one_hour(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    for day in ("today", "tomorrow"):
+        hass.states.async_set(f"sensor.solcast_{day}", "unavailable")
+    freezer.tick(timedelta(minutes=30))
+    await refresh(hass)
+    assert value(hass, RESERVE) != "unknown"
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.attributes["problems"] == {"sensor.solcast_today": "stale_forecast"}
+
+    freezer.tick(timedelta(minutes=31))
+    await refresh(hass)
+    assert value(hass, RESERVE) == "unknown"
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.attributes["problems"] == {"sensor.solcast_today": "no_forecast"}
+
+
+@pytest.mark.usefixtures("setup")
+async def test_broken_forecast_entries_are_skipped(hass: HomeAssistant) -> None:
+    hass.states.async_set(
+        "sensor.solcast_today",
+        "24",
+        {"detailedForecast": ["garbage", {"period_start": "x"}, {"pv_estimate": "y"}]},
+    )
+    hass.states.async_set("sensor.solcast_tomorrow", "24", {"detailedForecast": None})
+    await refresh(hass)
+    assert value(hass, STATUS) == "problem"  # falls back to the last forecast

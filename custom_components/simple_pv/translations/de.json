@@ -69,6 +69,18 @@
             "name": "P10/P90 vorhanden"
           }
         }
+      },
+      "input_status": {
+        "name": "Eingänge",
+        "state": {
+          "ok": "In Ordnung",
+          "problem": "Problem"
+        },
+        "state_attributes": {
+          "problems": {
+            "name": "Probleme"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -81,7 +93,7 @@
     },
     "number": {
       "load_factor": {
-        "name": "Lastfaktor"
+        "name": "Lastfaktor Steuerung"
       },
       "reserve_buffer": {
         "name": "Reserve-Puffer"
@@ -97,6 +109,21 @@
       },
       "battery_capacity": {
         "name": "Nutzbare Kapazität"
+      },
+      "full_soc": {
+        "name": "Voll ab Ladezustand"
+      },
+      "fallback_load": {
+        "name": "Ersatz-Last ohne Profil"
+      },
+      "curve_factor_p10": {
+        "name": "Lastfaktor Kurve P10"
+      },
+      "curve_factor_p50": {
+        "name": "Lastfaktor Kurve P50"
+      },
+      "curve_factor_p90": {
+        "name": "Lastfaktor Kurve P90"
       }
     },
     "select": {

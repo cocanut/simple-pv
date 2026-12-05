@@ -103,6 +103,12 @@ class TestSurelyFull:
     ) -> None:
         assert surely_full(reserve, 1.0, soc, currently_on=was_on) is expected
 
+    def test_buffer_and_full_soc_are_settings(self) -> None:
+        assert surely_full(1.5, 2.0, 50, currently_on=False) is False
+        assert surely_full(2.0, 2.0, 50, currently_on=False) is True
+        assert surely_full(-5, 1.0, 96, currently_on=False, full_soc=95) is True
+        assert surely_full(-5, 1.0, 98, currently_on=False, full_soc=99) is False
+
 
 class TestTimeTo:
     def test_full(self) -> None:

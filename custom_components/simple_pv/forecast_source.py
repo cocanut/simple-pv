@@ -13,6 +13,7 @@ Two kinds of sources are supported:
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
@@ -40,15 +41,18 @@ def _as_local(value: Any) -> datetime | None:
 
 def _float(value: Any) -> float | None:
     try:
-        return float(value)
+        number = float(value)
     except TypeError, ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def slots_from_detailed(entries: Iterable[Mapping[str, Any]]) -> list[ForecastSlot]:
     """Convert Solcast ``detailedForecast`` entries (kW per 30 min)."""
     slots: dict[datetime, ForecastSlot] = {}
     for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
         start = _as_local(entry.get("period_start"))
         p50 = _float(entry.get("pv_estimate"))
         if start is None or p50 is None:
@@ -65,9 +69,9 @@ def slots_from_detailed(entries: Iterable[Mapping[str, Any]]) -> list[ForecastSl
 def slots_from_wh_periods(wh_periods: Mapping[str, float]) -> list[ForecastSlot]:
     """Convert energy platform forecasts (Wh per period) to 30-minute slots."""
     points = sorted(
-        (start, float(wh))
-        for key, wh in wh_periods.items()
-        if (start := _as_local(key)) is not None
+        (start, wh)
+        for key, value in wh_periods.items()
+        if (start := _as_local(key)) is not None and (wh := _float(value)) is not None
     )
     slots: list[ForecastSlot] = []
     for i, (start, wh) in enumerate(points):
@@ -89,7 +93,7 @@ async def async_read_forecast(
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
 
-    if state is not None and DETAILED in state.attributes:
+    if state is not None and isinstance(state.attributes.get(DETAILED), list):
         entity_ids = [entity_id]
         if entry is not None and entry.config_entry_id is not None:
             entity_ids = [
@@ -118,7 +122,8 @@ async def async_read_forecast(
     forecast = await getter(hass, entry.config_entry_id)
     if not forecast:
         return []
-    return slots_from_wh_periods(forecast.get("wh_hours", {}))
+    wh_hours = forecast.get("wh_hours")
+    return slots_from_wh_periods(wh_hours) if isinstance(wh_hours, Mapping) else []
 
 
 def merge_quantiles(

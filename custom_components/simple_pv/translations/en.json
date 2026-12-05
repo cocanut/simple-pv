@@ -69,6 +69,18 @@
             "name": "P10/P90 available"
           }
         }
+      },
+      "input_status": {
+        "name": "Inputs",
+        "state": {
+          "ok": "OK",
+          "problem": "Problem"
+        },
+        "state_attributes": {
+          "problems": {
+            "name": "Problems"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -81,7 +93,7 @@
     },
     "number": {
       "load_factor": {
-        "name": "Load factor"
+        "name": "Load factor control"
       },
       "reserve_buffer": {
         "name": "Reserve buffer"
@@ -97,6 +109,21 @@
       },
       "battery_capacity": {
         "name": "Usable capacity"
+      },
+      "full_soc": {
+        "name": "Full from state of charge"
+      },
+      "fallback_load": {
+        "name": "Fallback load without profile"
+      },
+      "curve_factor_p10": {
+        "name": "Load factor curve P10"
+      },
+      "curve_factor_p50": {
+        "name": "Load factor curve P50"
+      },
+      "curve_factor_p90": {
+        "name": "Load factor curve P90"
       }
     },
     "select": {

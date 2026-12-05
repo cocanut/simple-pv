@@ -7,7 +7,7 @@ const TEXT = {
     cautious: "Cautious (P10)",
     expected: "Expected (P50)",
     optimistic: "Optimistic (P90)",
-    range: "Range P10 to P90",
+    range: "Range cautious (P10) to optimistic (P90)",
     now: "now",
     noData: "No forecast yet",
     notFound: "Entity not found",
@@ -18,7 +18,7 @@ const TEXT = {
     cautious: "Vorsichtig (P10)",
     expected: "Erwartet (P50)",
     optimistic: "Optimistisch (P90)",
-    range: "Spanne P10 bis P90",
+    range: "Spanne vorsichtig (P10) bis optimistisch (P90)",
     now: "jetzt",
     noData: "Noch keine Prognose",
     notFound: "Entität nicht gefunden",
@@ -105,7 +105,7 @@ class SimplePvForecastCard extends HTMLElement {
         .axis { fill: var(--secondary-text-color); font-size: 11px; }
         .band { fill: var(--info-color, #039be5); fill-opacity: 0.18; }
         .p50 { fill: none; stroke: var(--info-color, #039be5); stroke-width: 2.5; }
-        .edge { fill: none; stroke: var(--info-color, #039be5); stroke-width: 1; stroke-opacity: 0.6; stroke-dasharray: 3 3; }
+        .edge-solid { fill: none; stroke: var(--info-color, #039be5); stroke-width: 1.5; }
         .reserve { stroke: var(--error-color, #db4437); stroke-width: 1; stroke-dasharray: 4 4; }
         .day { stroke: var(--secondary-text-color); stroke-opacity: 0.5; stroke-width: 1; }
         .dot { fill: var(--info-color, #039be5); stroke: var(--card-background-color, #fff); stroke-width: 2; }
@@ -127,7 +127,9 @@ class SimplePvForecastCard extends HTMLElement {
     const X = (ts) => PAD.left + ((ts - x0) / (x1 - x0)) * iw;
     const Y = (v) => PAD.top + (1 - Math.min(Math.max(v, 0), 100) / 100) * ih;
     const line = (key) => points.map((p, i) => `${i ? "L" : "M"}${X(p.ts).toFixed(1)} ${Y(p[key]).toFixed(1)}`).join("");
-    const upper = points.map((p, i) => `${i ? "L" : "M"}${X(p.ts).toFixed(1)} ${Y(p.p90).toFixed(1)}`).join("");
+    const has = (key) => points.every((p) => typeof p[key] === "number");
+    const band = has("p10") && has("p90");
+    const median = has("p50");
     const lower = points
       .slice()
       .reverse()
@@ -163,20 +165,20 @@ class SimplePvForecastCard extends HTMLElement {
         ? `<line class="reserve" x1="${PAD.left}" x2="${W - PAD.right}" y1="${Y(minSoc)}" y2="${Y(minSoc)}"/>`
         : "";
     const first = points[0];
+    const firstValue = median ? first.p50 : band ? (first.p10 + first.p90) / 2 : undefined;
     const legend = `
       <div class="legend">
-        <span>${esc(t.expected)}</span>
-        <span class="r">${esc(t.range)}</span>
+        ${median ? `<span>${esc(t.expected)}</span>` : ""}
+        ${band ? `<span class="r">${esc(t.range)}</span>` : ""}
         ${reserve ? `<span class="e">${esc(t.reserve)}</span>` : ""}
       </div>`;
     return `
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t.title)}">
         ${grid}${days}${reserve}
-        <path class="band" d="${upper}${lower}Z"/>
-        <path class="edge" d="${line("p10")}"/>
-        <path class="edge" d="${line("p90")}"/>
-        <path class="p50" d="${line("p50")}"/>
-        <circle class="dot" cx="${X(first.ts)}" cy="${Y(first.p50)}" r="4"/>
+        ${band ? `<path class="band" d="${line("p90")}${lower}Z"/>` : ""}
+        ${band ? `<path class="edge-solid" d="${line("p10")}"/><path class="edge-solid" d="${line("p90")}"/>` : ""}
+        ${median ? `<path class="p50" d="${line("p50")}"/>` : ""}
+        ${firstValue !== undefined ? `<circle class="dot" cx="${X(first.ts)}" cy="${Y(firstValue)}" r="4"/>` : ""}
         ${ticks}
       </svg>${legend}`;
   }

@@ -37,12 +37,8 @@ PROFILE_REFRESH: Final = timedelta(hours=1)
 SURELY_FULL_ON_DELAY: Final = timedelta(minutes=5)
 SURELY_FULL_OFF_DELAY: Final = timedelta(minutes=2)
 
-# Load factor per state-of-charge curve: cautious, expected, optimistic
-CURVE_LOAD_FACTORS: Final = {
-    Quantile.P10: 1.25,
-    Quantile.P50: 1.0,
-    Quantile.P90: 0.8,
-}
+# Keep the last good PV forecast this long if the source becomes unavailable
+FORECAST_HOLD: Final = timedelta(hours=1)
 
 
 class Group(StrEnum):
@@ -59,6 +55,11 @@ class Setting(StrEnum):
     CONTROL_QUANTILE = "control_quantile"
     LOAD_FACTOR = "load_factor"
     RESERVE_BUFFER = "reserve_buffer"
+    FULL_SOC = "full_soc"
+    FALLBACK_LOAD = "fallback_load"
+    CURVE_FACTOR_P10 = "curve_factor_p10"
+    CURVE_FACTOR_P50 = "curve_factor_p50"
+    CURVE_FACTOR_P90 = "curve_factor_p90"
     EFFICIENCY = "battery_efficiency"
     MAX_POWER = "battery_max_power"
     MIN_SOC = "battery_min_soc"
@@ -68,7 +69,18 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.CONTROL_QUANTILE: Quantile.P10.value,
     Setting.LOAD_FACTOR: 1.25,
     Setting.RESERVE_BUFFER: 1.0,
+    Setting.FULL_SOC: 98.0,
+    Setting.FALLBACK_LOAD: 500.0,
+    Setting.CURVE_FACTOR_P10: 1.2,
+    Setting.CURVE_FACTOR_P50: 1.0,
+    Setting.CURVE_FACTOR_P90: 0.8,
     Setting.EFFICIENCY: 95.0,
     Setting.MAX_POWER: 5.0,
     Setting.MIN_SOC: 10.0,
+}
+
+CURVE_FACTORS: Final = {
+    Quantile.P10: Setting.CURVE_FACTOR_P10,
+    Quantile.P50: Setting.CURVE_FACTOR_P50,
+    Quantile.P90: Setting.CURVE_FACTOR_P90,
 }

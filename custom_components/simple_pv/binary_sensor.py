@@ -30,8 +30,8 @@ class SurelyFullSensor(SimplePvEntity, BinarySensorEntity):
     """Battery will be full today for sure, so its charging power is free."""
 
     @property
-    def is_on(self) -> bool:
-        """Return the debounced state."""
+    def is_on(self) -> bool | None:
+        """Return the debounced state (unknown without inputs)."""
         return self.coordinator.data.surely_full
 
 

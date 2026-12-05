@@ -62,14 +62,19 @@ def reserve_today(
 
 
 def surely_full(
-    reserve: float, buffer: float, soc: float, *, currently_on: bool
+    reserve: float,
+    buffer: float,
+    soc: float,
+    *,
+    currently_on: bool,
+    full_soc: float = FULL_SOC,
 ) -> bool:
     """Return whether the battery will be full today for sure.
 
     Switches on at ``reserve >= buffer`` and off below half the buffer
-    (hysteresis). Always on from 98 % state of charge.
+    (hysteresis). Always on from ``full_soc`` (default 98 %).
     """
-    if soc >= FULL_SOC:
+    if soc >= full_soc:
         return True
     return reserve >= (buffer / 2 if currently_on else buffer)
 
@@ -175,7 +180,10 @@ class DayOutlook:
 
 
 def day_outlook(
-    sim: Sequence[SimSlot], day: datetime, battery: Battery
+    sim: Sequence[SimSlot],
+    day: datetime,
+    battery: Battery,
+    full_soc: float = FULL_SOC,
 ) -> DayOutlook | None:
     """Return whether the battery gets full on ``day`` and the reserve.
 
@@ -187,7 +195,7 @@ def day_outlook(
     if not on_day:
         return None
     highest = max(s.soc_kwh for s in on_day)
-    full = highest >= battery.capacity_kwh * FULL_SOC / 100
+    full = highest >= battery.capacity_kwh * full_soc / 100
     if full:
         reserve = sum(s.export_kwh for s in on_day)
     else:

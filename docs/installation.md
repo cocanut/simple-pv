@@ -38,10 +38,33 @@ Two devices:
 
 | Device | Entities |
 | --- | --- |
-| *OpenEMS battery* | Full at, Empty at (at current power); settings: usable capacity, efficiency, max power, emergency reserve |
-| *OpenEMS forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute); settings: load factor, reserve buffer, quantile for the control |
+| *OpenEMS battery* | Full at, Empty at (at current power) |
+| *OpenEMS forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute), Inputs (diagnostic) |
+
+### Settings
 
 All settings are on the device pages and survive restarts.
+
+| Device | Setting | Default | Used for |
+| --- | --- | --- | --- |
+| battery | Usable capacity | from the wizard | all calculations |
+| battery | Efficiency | 95 % | charging and discharging losses |
+| battery | Max power | 5 kW | battery charging/discharging limit |
+| battery | Emergency reserve | 10 % | lowest state of charge, "Empty at" |
+| forecast | Quantile for the control | P10 | reserve today |
+| forecast | Load factor control | 1.25 | reserve today and tomorrow |
+| forecast | Reserve buffer | 1 kWh | "battery surely full" switches on above it, off below half |
+| forecast | Full from state of charge | 98 % | "battery surely full" is always on from here |
+| forecast | Fallback load without profile | 500 W | hours without learned load |
+| forecast | Load factor curve P10 / P50 / P90 | 1.2 / 1.0 / 0.8 | state-of-charge curves |
+
+### When an input fails
+
+If an input sensor is unknown, unavailable, not a number or out of range, the
+values depending on it become *unknown* and the diagnostic sensor **Inputs**
+shows *problem* with the affected entity in its attribute. Everything else keeps
+working. If the PV forecast disappears, the last good forecast is used for up to
+one hour.
 
 ## Battery forecast card
 
@@ -54,9 +77,9 @@ hours: 48            # optional, how far ahead to show
 title: Battery       # optional, empty string hides the title
 ```
 
-It shows the expected state of charge (P50), the range from the cautious
-(P10, load × 1.25) to the optimistic case (P90, load × 0.8) and the
-emergency reserve.
+With P10 and P90 (Solcast) it shows the range from the cautious (P10) to the
+optimistic case (P90), otherwise the expected state of charge (P50). The load
+factor per curve is a setting. The red dashed line is the emergency reserve.
 
 ## Updates
 
