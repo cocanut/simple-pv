@@ -7,7 +7,7 @@
         "data": {
           "battery_soc": "Batterie-Ladezustand",
           "battery_capacity": "Gesamtkapazität der Batterie",
-          "battery_min_soc": "Mindest-Ladezustand",
+          "battery_min_soc": "Entladegrenze",
           "battery_charge_power": "Batterie-Ladeleistung",
           "battery_discharge_power": "Batterie-Entladeleistung",
           "grid_import_power": "Netzbezug (Leistung)",
@@ -15,9 +15,9 @@
           "consumption_power": "Hausverbrauch ohne steuerbare Verbraucher"
         },
         "data_description": {
-          "battery_soc": "Sensor in Prozent.",
+          "battery_soc": "Sensor in Prozent der Gesamtkapazität, wie ihn der Wechselrichter meldet (kein Sensor, der schon eine Reserve abzieht).",
           "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
-          "battery_min_soc": "Tiefer entlädt die Batteriesteuerung nie, zum Beispiel 10 % bei Growatt ARK. Nutzbar ist nur die Energie über diesem Wert.",
+          "battery_min_soc": "Ladezustand (bezogen auf die Gesamtkapazität), bei dem dein Wechselrichter im Alltag das Entladen stoppt, inklusive Notstrom-Reserve. Beispiel Growatt ARK: Das BMS behält immer 10 %, mit 9 % Notstrom-Reserve darüber trägst du 19 % ein. Darunter sinkt die Prognose nie.",
           "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
           "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
           "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
@@ -55,7 +55,7 @@
         "data": {
           "battery_soc": "Batterie-Ladezustand",
           "battery_capacity": "Gesamtkapazität der Batterie",
-          "battery_min_soc": "Mindest-Ladezustand",
+          "battery_min_soc": "Entladegrenze",
           "battery_charge_power": "Batterie-Ladeleistung",
           "battery_discharge_power": "Batterie-Entladeleistung",
           "grid_import_power": "Netzbezug (Leistung)",
@@ -63,9 +63,9 @@
           "consumption_power": "Hausverbrauch ohne steuerbare Verbraucher"
         },
         "data_description": {
-          "battery_soc": "Sensor in Prozent.",
+          "battery_soc": "Sensor in Prozent der Gesamtkapazität, wie ihn der Wechselrichter meldet (kein Sensor, der schon eine Reserve abzieht).",
           "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
-          "battery_min_soc": "Tiefer entlädt die Batteriesteuerung nie, zum Beispiel 10 % bei Growatt ARK. Nutzbar ist nur die Energie über diesem Wert.",
+          "battery_min_soc": "Ladezustand (bezogen auf die Gesamtkapazität), bei dem dein Wechselrichter im Alltag das Entladen stoppt, inklusive Notstrom-Reserve. Beispiel Growatt ARK: Das BMS behält immer 10 %, mit 9 % Notstrom-Reserve darüber trägst du 19 % ein. Darunter sinkt die Prognose nie.",
           "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
           "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
           "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
@@ -107,7 +107,7 @@
         "name": "Entladen um"
       },
       "soc_forecast": {
-        "name": "Ladezustand",
+        "name": "Ladezustand-Prognose",
         "state_attributes": {
           "forecast": {
             "name": "Verlauf"
@@ -149,7 +149,7 @@
         "name": "Reserve-Puffer"
       },
       "battery_min_soc": {
-        "name": "Mindest-Ladezustand"
+        "name": "Entladegrenze"
       },
       "battery_capacity": {
         "name": "Gesamtkapazität"

@@ -53,7 +53,6 @@ from .const import (
 )
 from .core.forecast import (
     DayOutlook,
-    SimSlot,
     day_outlook,
     minutes_until_empty,
     minutes_until_full,
@@ -100,7 +99,6 @@ class ForecastData:
     reserve_today: float | None = None
     surely_full: bool | None = None
     tomorrow: DayOutlook | None = None
-    highest_today: float | None = None
     full_at: datetime | None = None
     empty_at: datetime | None = None
     curve: list[CurvePoint] = field(default_factory=list)
@@ -361,18 +359,8 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         median = simulate(slots, now, soc, battery, control_load, Quantile.P50)
         tomorrow = now + timedelta(days=1)
         data.tomorrow = day_outlook(median, tomorrow, battery, full_soc)
-        data.highest_today = self._highest_today(median, now, battery)
         data.curve = self._curve(slots, now, soc, battery, data.has_quantiles)
         return data
-
-    @staticmethod
-    def _highest_today(
-        sim: list[SimSlot], now: datetime, battery: Battery
-    ) -> float | None:
-        today = [s.soc_kwh for s in sim if s.start.date() == now.date()]
-        if not today:
-            return None
-        return round(max(today) / battery.capacity_kwh * 100, 1)
 
     def _curve(
         self,

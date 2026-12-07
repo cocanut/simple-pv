@@ -193,22 +193,23 @@ class TestSimulate:
         assert outlook.reserve_kwh == pytest.approx(5.475 - 10, abs=0.01)
 
 
-class TestLowestStateOfCharge:
-    """Growatt ARK: 10.24 kWh in total, the BMS stops at 10 % (agreed 7 Dec 2026)."""
+class TestDischargeLimit:
+    """Growatt ARK 10.24 kWh: the BMS keeps 10 %, the inverter stops
+    discharging at 19 % (10-19 % = emergency reserve). Agreed 7 Dec 2026."""
 
-    ARK = Battery(capacity_kwh=10.24, min_soc=10.0)
+    ARK = Battery(capacity_kwh=10.24, min_soc=19.0)
 
-    def test_usable_energy_above_minimum(self) -> None:
-        assert usable_kwh(16.6, self.ARK) == pytest.approx(0.676, abs=0.001)
+    def test_usable_energy_above_discharge_limit(self) -> None:
+        assert usable_kwh(21.0, self.ARK) == pytest.approx(0.205, abs=0.001)
 
-    def test_no_usable_energy_at_or_below_minimum(self) -> None:
-        assert usable_kwh(10.0, self.ARK) == 0
-        assert usable_kwh(8.0, self.ARK) == 0
+    def test_full_battery_usable_energy(self) -> None:
+        assert usable_kwh(100.0, self.ARK) == pytest.approx(8.294, abs=0.001)
 
-    def test_full_battery_holds_90_percent_of_total(self) -> None:
-        assert usable_kwh(100.0, self.ARK) == pytest.approx(9.216)
+    def test_no_usable_energy_at_or_below_limit(self) -> None:
+        assert usable_kwh(19.0, self.ARK) == 0
+        assert usable_kwh(15.0, self.ARK) == 0
 
-    def test_forecast_never_drops_below_minimum(self) -> None:
+    def test_forecast_never_drops_below_discharge_limit(self) -> None:
         night = [slot(NOON + timedelta(minutes=30 * i), 0.0) for i in range(24)]
-        sim = simulate(night, NOON, 16.6, self.ARK, FLAT_1KW)
-        assert min(s.soc_kwh for s in sim) == pytest.approx(1.024)
+        sim = simulate(night, NOON, 21.0, self.ARK, FLAT_1KW)
+        assert min(s.soc_kwh for s in sim) == pytest.approx(1.946, abs=0.001)

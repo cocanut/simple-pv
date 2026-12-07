@@ -7,7 +7,7 @@
         "data": {
           "battery_soc": "Battery state of charge",
           "battery_capacity": "Total battery capacity",
-          "battery_min_soc": "Lowest state of charge",
+          "battery_min_soc": "Discharge limit",
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
@@ -15,9 +15,9 @@
           "consumption_power": "Household consumption without controllable loads"
         },
         "data_description": {
-          "battery_soc": "Sensor in percent.",
+          "battery_soc": "Sensor in percent of the total capacity, as reported by the inverter (not a sensor that already subtracts a reserve).",
           "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
-          "battery_min_soc": "The battery management never discharges below this, for example 10 % for Growatt ARK. Usable energy = total capacity above this value.",
+          "battery_min_soc": "State of charge (of the total capacity) at which your inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %; with a 9 % emergency reserve on top, enter 19 %. The forecast never goes below it.",
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
@@ -55,7 +55,7 @@
         "data": {
           "battery_soc": "Battery state of charge",
           "battery_capacity": "Total battery capacity",
-          "battery_min_soc": "Lowest state of charge",
+          "battery_min_soc": "Discharge limit",
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
@@ -63,9 +63,9 @@
           "consumption_power": "Household consumption without controllable loads"
         },
         "data_description": {
-          "battery_soc": "Sensor in percent.",
+          "battery_soc": "Sensor in percent of the total capacity, as reported by the inverter (not a sensor that already subtracts a reserve).",
           "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
-          "battery_min_soc": "The battery management never discharges below this, for example 10 % for Growatt ARK. Usable energy = total capacity above this value.",
+          "battery_min_soc": "State of charge (of the total capacity) at which your inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %; with a 9 % emergency reserve on top, enter 19 %. The forecast never goes below it.",
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
@@ -107,7 +107,7 @@
         "name": "Empty at"
       },
       "soc_forecast": {
-        "name": "State of charge",
+        "name": "State of charge forecast",
         "state_attributes": {
           "forecast": {
             "name": "Forecast"
@@ -149,7 +149,7 @@
         "name": "Reserve buffer"
       },
       "battery_min_soc": {
-        "name": "Lowest state of charge"
+        "name": "Discharge limit"
       },
       "battery_capacity": {
         "name": "Total capacity"

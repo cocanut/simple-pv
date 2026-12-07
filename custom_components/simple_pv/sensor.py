@@ -99,7 +99,7 @@ class ForecastSensor(SimplePvEntity, SensorEntity):
 
 
 class SocForecastSensor(SimplePvEntity, SensorEntity):
-    """Highest expected state of charge today, with the full curve.
+    """Current state of charge, with the forecast curve as attribute.
 
     The attribute ``forecast`` holds the state of charge per 30 minutes for
     the cautious (P10), expected (P50) and optimistic (P90) case, for charts.
@@ -112,8 +112,8 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
 
     @property
     def native_value(self) -> float | None:
-        """Return the highest expected (P50) state of charge today."""
-        return self.coordinator.data.highest_today
+        """Return the current state of charge (steady while it does not change)."""
+        return self.coordinator.data.soc
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

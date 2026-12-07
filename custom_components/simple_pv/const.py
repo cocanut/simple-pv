@@ -16,7 +16,8 @@ NAME: Final = "SimplePV"
 CONF_BATTERY_SOC: Final = "battery_soc"
 # Total (nominal) capacity; the state of charge sensor refers to it
 CONF_BATTERY_CAPACITY: Final = "battery_capacity"
-# Lowest state of charge the battery management allows (Growatt ARK: 10 %)
+# Discharge limit: state of charge at which the inverter stops discharging in
+# daily use, including any emergency reserve (for example 19 %)
 CONF_BATTERY_MIN_SOC: Final = "battery_min_soc"
 CONF_BATTERY_CHARGE_POWER: Final = "battery_charge_power"
 CONF_BATTERY_DISCHARGE_POWER: Final = "battery_discharge_power"

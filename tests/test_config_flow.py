@@ -116,8 +116,8 @@ def test_capacity_with_two_decimals() -> None:
     assert capacity.config["step"] == 0.01  # type: ignore[attr-defined]
 
 
-def test_wizard_asks_for_lowest_state_of_charge() -> None:
-    """Test 4: the wizard asks for the minimum, 10 % by default."""
+def test_wizard_asks_for_discharge_limit() -> None:
+    """Test 4: the wizard asks for the discharge limit, 10 % by default."""
     data = {k: v for k, v in BATTERY_GRID.items() if k != "battery_min_soc"}
     assert BATTERY_GRID_SCHEMA(data)["battery_min_soc"] == 10.0
 
