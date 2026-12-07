@@ -6,7 +6,8 @@
         "description": "Choose the sensors that measure your battery and your grid connection.",
         "data": {
           "battery_soc": "Battery state of charge",
-          "battery_capacity": "Usable battery capacity",
+          "battery_capacity": "Total battery capacity",
+          "battery_min_soc": "Lowest state of charge",
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
@@ -15,7 +16,8 @@
         },
         "data_description": {
           "battery_soc": "Sensor in percent.",
-          "battery_capacity": "Energy the battery can actually deliver, in kWh.",
+          "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
+          "battery_min_soc": "The battery management never discharges below this, for example 10 % for Growatt ARK. Usable energy = total capacity above this value.",
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
@@ -25,21 +27,69 @@
       },
       "forecast": {
         "title": "PV forecast",
-        "description": "Choose your PV forecast. The median forecast is required. With the optional low (P10) and high (P90) forecasts, the control can plan more cautiously and the battery forecast shows a range.",
+        "description": "Choose a sensor of your PV forecast integration. Solcast: choose \"Forecast today\"; SimplePV reads all days and P10/P90 from it, so leave the two optional fields empty. Forecast.Solar: choose any of its sensors, for example \"Estimated energy production - today\".",
         "data": {
           "forecast_p50": "Median forecast (P50)",
           "forecast_p10": "Low forecast (P10)",
           "forecast_p90": "High forecast (P90)"
         },
         "data_description": {
-          "forecast_p50": "For example Forecast.Solar or Solcast.",
-          "forecast_p10": "Optional. A bad day: 9 out of 10 days produce more.",
-          "forecast_p90": "Optional. A good day: 9 out of 10 days produce less."
+          "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
+          "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
+          "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "This integration is already set up. Only one instance is possible."
+    },
+    "error": {
+      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Battery and grid",
+        "description": "Change the sensors and battery values from the setup.",
+        "data": {
+          "battery_soc": "Battery state of charge",
+          "battery_capacity": "Total battery capacity",
+          "battery_min_soc": "Lowest state of charge",
+          "battery_charge_power": "Battery charging power",
+          "battery_discharge_power": "Battery discharging power",
+          "grid_import_power": "Grid import power",
+          "grid_export_power": "Grid export power",
+          "consumption_power": "Household consumption without controllable loads"
+        },
+        "data_description": {
+          "battery_soc": "Sensor in percent.",
+          "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
+          "battery_min_soc": "The battery management never discharges below this, for example 10 % for Growatt ARK. Usable energy = total capacity above this value.",
+          "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
+          "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
+          "grid_import_power": "Power drawn from the grid, in W or kW.",
+          "grid_export_power": "Power fed into the grid, in W or kW.",
+          "consumption_power": "Power in W or kW. The integration learns the load profile from it (hourly means of the last 14 days)."
+        }
+      },
+      "forecast": {
+        "title": "PV forecast",
+        "description": "Choose a sensor of your PV forecast integration. Solcast: choose \"Forecast today\"; SimplePV reads all days and P10/P90 from it, so leave the two optional fields empty. Forecast.Solar: choose any of its sensors, for example \"Estimated energy production - today\".",
+        "data": {
+          "forecast_p50": "Median forecast (P50)",
+          "forecast_p10": "Low forecast (P10)",
+          "forecast_p90": "High forecast (P90)"
+        },
+        "data_description": {
+          "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
+          "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
+          "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less."
+        }
+      }
+    },
+    "error": {
+      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast."
     }
   },
   "entity": {
@@ -99,10 +149,10 @@
         "name": "Reserve buffer"
       },
       "battery_min_soc": {
-        "name": "Emergency reserve"
+        "name": "Lowest state of charge"
       },
       "battery_capacity": {
-        "name": "Usable capacity"
+        "name": "Total capacity"
       },
       "full_soc": {
         "name": "Full from state of charge"

@@ -13,7 +13,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOf
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import Group, Setting
+from .const import ENTRY_SETTINGS, Group, Setting
 from .coordinator import SimplePvConfigEntry, SimplePvCoordinator
 from .entity import SimplePvEntity
 
@@ -33,7 +33,7 @@ NUMBERS: tuple[SettingDescription, ...] = (
         group=Group.BATTERY,
         native_min_value=0.5,
         native_max_value=200,
-        native_step=0.1,
+        native_step=0.01,
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
     ),
     SettingDescription(
@@ -177,10 +177,15 @@ class SettingNumber(SimplePvEntity, RestoreNumber):
         self.entity_description = description
 
     async def async_added_to_hass(self) -> None:
-        """Restore the last value and hand it to the coordinator."""
+        """Restore the last value and hand it to the coordinator.
+
+        Wizard settings are not restored: the config entry holds them.
+        """
         await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
         setting = self.entity_description.setting
+        if setting in ENTRY_SETTINGS:
+            return
+        last = await self.async_get_last_number_data()
         if last is None or last.native_value is None:
             return
         value = last.native_value

@@ -14,7 +14,10 @@ NAME: Final = "SimplePV"
 
 # Battery and grid measurements (config entry data keys)
 CONF_BATTERY_SOC: Final = "battery_soc"
+# Total (nominal) capacity; the state of charge sensor refers to it
 CONF_BATTERY_CAPACITY: Final = "battery_capacity"
+# Lowest state of charge the battery management allows (Growatt ARK: 10 %)
+CONF_BATTERY_MIN_SOC: Final = "battery_min_soc"
 CONF_BATTERY_CHARGE_POWER: Final = "battery_charge_power"
 CONF_BATTERY_DISCHARGE_POWER: Final = "battery_discharge_power"
 CONF_GRID_IMPORT_POWER: Final = "grid_import_power"
@@ -27,7 +30,15 @@ CONF_FORECAST_P50: Final = "forecast_p50"
 CONF_FORECAST_P10: Final = "forecast_p10"
 CONF_FORECAST_P90: Final = "forecast_p90"
 
+# Integrations whose sensors SimplePV can read a forecast from
+FORECAST_INTEGRATIONS: Final = (
+    "solcast_solar",
+    "forecast_solar",
+    "open_meteo_solar_forecast",
+)
+
 DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
+DEFAULT_BATTERY_MIN_SOC: Final = 10.0
 
 # Load profile: hourly means of the last 14 days, reloaded every hour
 PROFILE_DAYS: Final = 14
@@ -83,6 +94,13 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.MAX_CHARGE_POWER: 5.0,
     Setting.MAX_DISCHARGE_POWER: 5.0,
     Setting.MIN_SOC: 10.0,
+}
+
+# Settings that come from the setup wizard: stored in the config entry, so
+# "Configure" and the number entities always show the same value
+ENTRY_SETTINGS: Final[dict[Setting, str]] = {
+    Setting.CAPACITY: CONF_BATTERY_CAPACITY,
+    Setting.MIN_SOC: CONF_BATTERY_MIN_SOC,
 }
 
 CURVE_FACTORS: Final = {

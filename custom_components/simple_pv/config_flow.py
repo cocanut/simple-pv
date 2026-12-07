@@ -1,4 +1,4 @@
-"""Config flow for the Simple PV integration."""
+"""Setup wizard and "Configure" dialog for the SimplePV integration."""
 
 from __future__ import annotations
 
@@ -6,13 +6,20 @@ from typing import Any
 
 import probatio as vol
 from homeassistant.components.sensor import SensorDeviceClass
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_DISCHARGE_POWER,
+    CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_SOC,
     CONF_CONSUMPTION_POWER,
     CONF_FORECAST_P10,
@@ -21,9 +28,14 @@ from .const import (
     CONF_GRID_EXPORT_POWER,
     CONF_GRID_IMPORT_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
+    DEFAULT_BATTERY_MIN_SOC,
     DOMAIN,
+    FORECAST_INTEGRATIONS,
     NAME,
 )
+from .forecast_source import async_read_forecast
+
+FORECAST_KEYS = (CONF_FORECAST_P50, CONF_FORECAST_P10, CONF_FORECAST_P90)
 
 
 def _sensor(device_class: SensorDeviceClass | None = None) -> selector.EntitySelector:
@@ -36,6 +48,20 @@ def _sensor(device_class: SensorDeviceClass | None = None) -> selector.EntitySel
     return selector.EntitySelector(config)
 
 
+def _forecast_sensor() -> selector.EntitySelector:
+    """Return a selector that only offers sensors of forecast integrations."""
+    return selector.EntitySelector(
+        selector.EntitySelectorConfig(
+            filter=[
+                selector.EntityWithDeviceFilterSelectorConfig(
+                    integration=integration, domain="sensor"
+                )
+                for integration in FORECAST_INTEGRATIONS
+            ]
+        )
+    )
+
+
 BATTERY_GRID_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_BATTERY_SOC): _sensor(SensorDeviceClass.BATTERY),
@@ -45,8 +71,19 @@ BATTERY_GRID_SCHEMA = vol.Schema(
             selector.NumberSelectorConfig(
                 min=0.5,
                 max=200,
-                step=0.1,
+                step=0.01,
                 unit_of_measurement="kWh",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+        vol.Required(
+            CONF_BATTERY_MIN_SOC, default=DEFAULT_BATTERY_MIN_SOC
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=50,
+                step=1,
+                unit_of_measurement="%",
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
@@ -60,21 +97,39 @@ BATTERY_GRID_SCHEMA = vol.Schema(
 
 FORECAST_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_FORECAST_P50): _sensor(),
-        vol.Optional(CONF_FORECAST_P10): _sensor(),
-        vol.Optional(CONF_FORECAST_P90): _sensor(),
+        vol.Required(CONF_FORECAST_P50): _forecast_sensor(),
+        vol.Optional(CONF_FORECAST_P10): _forecast_sensor(),
+        vol.Optional(CONF_FORECAST_P90): _forecast_sensor(),
     }
 )
 
 
+async def _forecast_errors(
+    hass: HomeAssistant, user_input: dict[str, Any]
+) -> dict[str, str]:
+    """Return an error for each chosen sensor without a readable forecast."""
+    errors: dict[str, str] = {}
+    for key in FORECAST_KEYS:
+        entity_id = user_input.get(key)
+        if entity_id and not await async_read_forecast(hass, entity_id):
+            errors[key] = "no_forecast"
+    return errors
+
+
 class SimplePvConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Set up Simple PV in two steps: battery and grid, then PV forecast."""
+    """Set up SimplePV in two steps: battery and grid, then PV forecast."""
 
     VERSION = 1
 
     def __init__(self) -> None:
         """Start with empty collected data."""
         self._data: dict[str, Any] = {}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> SimplePvOptionsFlow:
+        """Offer "Configure" to change the wizard's answers later."""
+        return SimplePvOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -89,7 +144,61 @@ class SimplePvConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the PV forecast (median required, quantiles optional)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await _forecast_errors(self.hass, user_input)
+            if not errors:
+                self._data.update(user_input)
+                return self.async_create_entry(title=NAME, data=self._data)
+        return self.async_show_form(
+            step_id="forecast",
+            data_schema=self.add_suggested_values_to_schema(
+                FORECAST_SCHEMA, user_input or {}
+            ),
+            errors=errors,
+        )
+
+
+class SimplePvOptionsFlow(OptionsFlowWithReload):
+    """Change sensors, battery and forecast after setup ("Configure")."""
+
+    def __init__(self) -> None:
+        """Start with empty collected data."""
+        self._data: dict[str, Any] = {}
+
+    @property
+    def _current(self) -> dict[str, Any]:
+        return {**self.config_entry.data, **self.config_entry.options}
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Battery and grid, prefilled with the current values."""
         if user_input is not None:
             self._data.update(user_input)
-            return self.async_create_entry(title=NAME, data=self._data)
-        return self.async_show_form(step_id="forecast", data_schema=FORECAST_SCHEMA)
+            return await self.async_step_forecast()
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(
+                BATTERY_GRID_SCHEMA, self._current
+            ),
+        )
+
+    async def async_step_forecast(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """PV forecast, prefilled; an emptied P10 or P90 field is removed."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = await _forecast_errors(self.hass, user_input)
+            if not errors:
+                for key in FORECAST_KEYS:
+                    self._data[key] = user_input.get(key)
+                return self.async_create_entry(data=self._data)
+        return self.async_show_form(
+            step_id="forecast",
+            data_schema=self.add_suggested_values_to_schema(
+                FORECAST_SCHEMA, user_input or self._current
+            ),
+            errors=errors,
+        )

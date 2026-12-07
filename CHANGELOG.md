@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.1
+
+- "Configure" changes every answer of the setup wizard later (sensors,
+  battery, forecast); capacity and lowest state of charge stay in sync with
+  their number entities
+- Battery capacity is now the **total** capacity the state of charge refers
+  to, with two decimals (for example 10.24 kWh). New in the wizard: lowest
+  state of charge (10 %). Please check both under "Configure" after updating
+- Forecast fields only list sensors of Solcast, Forecast.Solar and Open-Meteo
+  Solar Forecast, refuse sensors without a readable forecast and explain what
+  to choose
+- Icons for the forecast and battery entities, app icon (public domain, CC0)
+- Releases are created automatically, so the version is shown instead of the
+  commit
+
 ## 0.3.0
 
 - Renamed to SimplePV (entity IDs now start with `simplepv_`)
