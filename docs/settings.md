@@ -9,12 +9,12 @@ Device *SimplePV battery*.
 
 | Setting | Default | Unit | Meaning and effect |
 | --- | --- | --- | --- |
-| Usable capacity | from the wizard | kWh | Energy the battery can actually store and deliver. Converts the state of charge (%) into energy for every calculation. |
+| Total capacity | from the wizard | kWh | Capacity the state of charge refers to (100 %). Converts the state of charge into energy for every calculation. Also under "Configure". |
 | Charging efficiency | 95 | % | Share of the charging energy that ends up in the battery. Lower values make the battery fill more slowly in the forecast. |
 | Discharging efficiency | 95 | % | Share of the stored energy that reaches the house when discharging. Lower values make the battery empty faster in the forecast. |
 | Max charging power | 5 | kW | Highest power the battery can take. PV surplus above it cannot be stored: it is free for loads or exported. |
 | Max discharging power | 5 | kW | Highest power the battery can deliver. Consumption above it comes from the grid and does not drain the battery further. |
-| Emergency reserve | 10 | % | The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. |
+| Lowest state of charge | from the wizard (10) | % | Limit of the battery management, for example 10 % for Growatt ARK. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". |
 
 ## Forecast and surplus control
 

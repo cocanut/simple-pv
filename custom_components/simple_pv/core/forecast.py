@@ -102,14 +102,18 @@ def minutes_until_full(soc: float, battery: Battery, charge_kw: float) -> int | 
     return minutes if minutes > 0 else None
 
 
+def usable_kwh(soc: float, battery: Battery) -> float:
+    """Energy left above the lowest allowed state of charge."""
+    return max(soc - battery.min_soc, 0.0) / 100 * battery.capacity_kwh
+
+
 def minutes_until_empty(
     soc: float, battery: Battery, discharge_kw: float
 ) -> int | None:
     """Minutes until the emergency reserve at the current discharge, or None."""
     if discharge_kw <= 0 or battery.capacity_kwh <= 0:
         return None
-    usable = (soc - battery.min_soc) / 100 * battery.capacity_kwh
-    minutes = int(usable / discharge_kw * 60)
+    minutes = int(usable_kwh(soc, battery) / discharge_kw * 60)
     return minutes if minutes > 0 else None
 
 

@@ -1,0 +1,35 @@
+{
+  "entity": {
+    "sensor": {
+      "reserve_today": {
+        "default": "mdi:solar-power-variant"
+      },
+      "reserve_tomorrow": {
+        "default": "mdi:solar-power-variant"
+      },
+      "soc_forecast": {
+        "default": "mdi:solar-power-variant"
+      },
+      "battery_full_at": {
+        "default": "mdi:home-battery"
+      },
+      "battery_empty_at": {
+        "default": "mdi:home-battery"
+      },
+      "input_status": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "problem": "mdi:alert-circle-outline"
+        }
+      }
+    },
+    "binary_sensor": {
+      "battery_surely_full": {
+        "default": "mdi:solar-power-variant"
+      },
+      "battery_full_tomorrow": {
+        "default": "mdi:solar-power-variant"
+      }
+    }
+  }
+}

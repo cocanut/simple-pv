@@ -33,7 +33,6 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
-    CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_DISCHARGE_POWER,
     CONF_BATTERY_SOC,
@@ -44,6 +43,7 @@ from .const import (
     CURVE_FACTORS,
     DEFAULT_SETTINGS,
     DOMAIN,
+    ENTRY_SETTINGS,
     FORECAST_HOLD,
     PROFILE_DAYS,
     PROFILE_REFRESH,
@@ -145,10 +145,10 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             name=DOMAIN,
             update_interval=timedelta(minutes=1),
         )
-        self.settings: dict[Setting, Any] = {
-            **DEFAULT_SETTINGS,
-            Setting.CAPACITY: float(entry.data[CONF_BATTERY_CAPACITY]),
-        }
+        self.settings: dict[Setting, Any] = dict(DEFAULT_SETTINGS)
+        for setting, key in ENTRY_SETTINGS.items():
+            if (value := self.config.get(key)) is not None:
+                self.settings[setting] = float(value)
         self._profile: dict[int, float] = {}
         self._profile_loaded: datetime | None = None
         self._profile_ok = True
@@ -156,9 +156,25 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self._last_slots_at: datetime | None = None
         self._surely_full = _Debounce(SURELY_FULL_ON_DELAY, SURELY_FULL_OFF_DELAY)
 
+    @property
+    def config(self) -> dict[str, Any]:
+        """Answers of the setup wizard, changed by "Configure"."""
+        return {**self.config_entry.data, **self.config_entry.options}
+
     async def async_set_setting(self, key: Setting, value: Any) -> None:
-        """Change a setting from a number or select entity and recalculate."""
+        """Change a setting from a number or select entity and recalculate.
+
+        Wizard settings are also written to the config entry, so "Configure"
+        shows the same value.
+        """
         self.settings[key] = value
+        if (conf := ENTRY_SETTINGS.get(key)) is not None and self.config.get(
+            conf
+        ) != value:
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                options={**self.config_entry.options, conf: value},
+            )
         await self.async_request_refresh()
 
     def _setting(self, key: Setting) -> float:
@@ -189,7 +205,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self, key: str, problems: dict[str, Problem]
     ) -> tuple[float, str | None] | None:
         """Return (value, unit) of an input entity, or None and note why."""
-        entity_id = self.config_entry.data.get(key)
+        entity_id = self.config.get(key)
         if not entity_id:
             return None
         state = self.hass.states.get(entity_id)
@@ -215,7 +231,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             return None
         value, _ = read
         if not 0 <= value <= 100:
-            problems[self.config_entry.data[CONF_BATTERY_SOC]] = Problem.OUT_OF_RANGE
+            problems[self.config[CONF_BATTERY_SOC]] = Problem.OUT_OF_RANGE
             return None
         return value
 
@@ -236,7 +252,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         if self._profile_loaded and now - self._profile_loaded < PROFILE_REFRESH:
             return
         self._profile_loaded = now
-        entity_id = self.config_entry.data[CONF_CONSUMPTION_POWER]
+        entity_id = self.config[CONF_CONSUMPTION_POWER]
         start = dt_util.as_utc(now - timedelta(days=PROFILE_DAYS))
         try:
             stats = await get_instance(self.hass).async_add_executor_job(
@@ -262,7 +278,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self._profile_ok = True
 
     async def _async_source(self, key: str) -> list[ForecastSlot] | None:
-        entity_id = self.config_entry.data.get(key)
+        entity_id = self.config.get(key)
         if not entity_id:
             return None
         try:
@@ -281,7 +297,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         if slots:
             self._last_slots, self._last_slots_at = slots, now
             return slots
-        entity_id = self.config_entry.data[CONF_FORECAST_P50]
+        entity_id = self.config[CONF_FORECAST_P50]
         if self._last_slots_at and now - self._last_slots_at <= FORECAST_HOLD:
             problems[entity_id] = Problem.STALE_FORECAST
             return fill_gaps(self._last_slots, now)
@@ -302,9 +318,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         problems: dict[str, Problem] = {}
         await self._async_load_profile(now)
         if not self._profile_ok:
-            problems[self.config_entry.data[CONF_CONSUMPTION_POWER]] = (
-                Problem.NO_STATISTICS
-            )
+            problems[self.config[CONF_CONSUMPTION_POWER]] = Problem.NO_STATISTICS
         battery = self.battery
         soc = self._soc(problems)
         charge = self._power_kw(CONF_BATTERY_CHARGE_POWER, problems)

@@ -6,7 +6,8 @@
         "description": "Wähle die Sensoren, die deine Batterie und deinen Netzanschluss messen.",
         "data": {
           "battery_soc": "Batterie-Ladezustand",
-          "battery_capacity": "Nutzbare Batteriekapazität",
+          "battery_capacity": "Gesamtkapazität der Batterie",
+          "battery_min_soc": "Mindest-Ladezustand",
           "battery_charge_power": "Batterie-Ladeleistung",
           "battery_discharge_power": "Batterie-Entladeleistung",
           "grid_import_power": "Netzbezug (Leistung)",
@@ -15,7 +16,8 @@
         },
         "data_description": {
           "battery_soc": "Sensor in Prozent.",
-          "battery_capacity": "Energie, die die Batterie tatsächlich abgeben kann, in kWh.",
+          "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
+          "battery_min_soc": "Tiefer entlädt die Batteriesteuerung nie, zum Beispiel 10 % bei Growatt ARK. Nutzbar ist nur die Energie über diesem Wert.",
           "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
           "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
           "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
@@ -25,21 +27,69 @@
       },
       "forecast": {
         "title": "PV-Prognose",
-        "description": "Wähle deine PV-Prognose. Die mittlere Prognose ist Pflicht. Mit der optionalen niedrigen (P10) und hohen (P90) Prognose plant die Steuerung vorsichtiger, und die Batterieprognose zeigt eine Spanne.",
+        "description": "Wähle einen Sensor deiner PV-Prognose-Integration. Solcast: Wähle „Prognose heute“. SimplePV liest daraus alle Tage und auch P10/P90, lass die beiden optionalen Felder also leer. Forecast.Solar: Wähle einen beliebigen Sensor davon, zum Beispiel „Geschätzte Energieproduktion – heute“.",
         "data": {
           "forecast_p50": "Mittlere Prognose (P50)",
           "forecast_p10": "Niedrige Prognose (P10)",
           "forecast_p90": "Hohe Prognose (P90)"
         },
         "data_description": {
-          "forecast_p50": "Zum Beispiel Forecast.Solar oder Solcast.",
-          "forecast_p10": "Optional. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
-          "forecast_p90": "Optional. Ein guter Tag: 9 von 10 Tagen bringen weniger."
+          "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
+          "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
+          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Diese Integration ist schon eingerichtet. Es ist nur eine Instanz möglich."
+    },
+    "error": {
+      "no_forecast": "Aus diesem Sensor kann SimplePV keine Prognose lesen. Wähle einen Sensor von Solcast, Forecast.Solar oder Open-Meteo Solar Forecast."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Batterie und Netz",
+        "description": "Ändere die Sensoren und Batteriewerte aus der Einrichtung.",
+        "data": {
+          "battery_soc": "Batterie-Ladezustand",
+          "battery_capacity": "Gesamtkapazität der Batterie",
+          "battery_min_soc": "Mindest-Ladezustand",
+          "battery_charge_power": "Batterie-Ladeleistung",
+          "battery_discharge_power": "Batterie-Entladeleistung",
+          "grid_import_power": "Netzbezug (Leistung)",
+          "grid_export_power": "Einspeisung (Leistung)",
+          "consumption_power": "Hausverbrauch ohne steuerbare Verbraucher"
+        },
+        "data_description": {
+          "battery_soc": "Sensor in Prozent.",
+          "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
+          "battery_min_soc": "Tiefer entlädt die Batteriesteuerung nie, zum Beispiel 10 % bei Growatt ARK. Nutzbar ist nur die Energie über diesem Wert.",
+          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
+          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
+          "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
+          "grid_export_power": "Leistung ins Netz, in W oder kW.",
+          "consumption_power": "Leistung in W oder kW. Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
+        }
+      },
+      "forecast": {
+        "title": "PV-Prognose",
+        "description": "Wähle einen Sensor deiner PV-Prognose-Integration. Solcast: Wähle „Prognose heute“. SimplePV liest daraus alle Tage und auch P10/P90, lass die beiden optionalen Felder also leer. Forecast.Solar: Wähle einen beliebigen Sensor davon, zum Beispiel „Geschätzte Energieproduktion – heute“.",
+        "data": {
+          "forecast_p50": "Mittlere Prognose (P50)",
+          "forecast_p10": "Niedrige Prognose (P10)",
+          "forecast_p90": "Hohe Prognose (P90)"
+        },
+        "data_description": {
+          "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
+          "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
+          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger."
+        }
+      }
+    },
+    "error": {
+      "no_forecast": "Aus diesem Sensor kann SimplePV keine Prognose lesen. Wähle einen Sensor von Solcast, Forecast.Solar oder Open-Meteo Solar Forecast."
     }
   },
   "entity": {
@@ -99,10 +149,10 @@
         "name": "Reserve-Puffer"
       },
       "battery_min_soc": {
-        "name": "Notstrom-Grenze"
+        "name": "Mindest-Ladezustand"
       },
       "battery_capacity": {
-        "name": "Nutzbare Kapazität"
+        "name": "Gesamtkapazität"
       },
       "full_soc": {
         "name": "Voll ab Ladezustand"

@@ -14,8 +14,14 @@ public GitHub repositories.
 
 ## Setup wizard
 
-**Step 1, battery and grid:** state of charge, usable capacity, charging and
-discharging power, grid import and export power, and the household consumption.
+**Step 1, battery and grid:** state of charge, total capacity, lowest state of
+charge, charging and discharging power, grid import and export power, and the
+household consumption.
+
+*Total capacity* is the capacity the state of charge sensor refers to (for
+example 10.24 kWh for four Growatt ARK modules). *Lowest state of charge* is
+the limit of the battery management (Growatt ARK: 10 %); only the energy above
+it is usable.
 
 The consumption sensor must **not** contain loads that only run on surplus
 (immersion heater, electric heater switched by surplus). Otherwise they distort
@@ -31,6 +37,15 @@ the learned load profile. Appliances like dishwashers belong in it.
 > dashboard work too, with the median only.
 
 You can select separate P10 and P90 sensors if another source provides them.
+Leave both empty with Solcast. The fields only list sensors of Solcast,
+Forecast.Solar and Open-Meteo Solar Forecast.
+
+## Change the setup later
+
+**Settings → Devices & services → SimplePV → Configure** shows the wizard again
+with the current answers. Saving reloads the integration. All settings on the
+device pages are kept across restarts and updates; they are only lost when
+you delete the integration.
 
 ## What you get
 
