@@ -14,14 +14,16 @@ public GitHub repositories.
 
 ## Setup wizard
 
-**Step 1, battery and grid:** state of charge, total capacity, lowest state of
-charge, charging and discharging power, grid import and export power, and the
+**Step 1, battery and grid:** state of charge, total capacity, discharge limit, charging and discharging power, grid import and export power, and the
 household consumption.
 
-*Total capacity* is the capacity the state of charge sensor refers to (for
-example 10.24 kWh for four Growatt ARK modules). *Lowest state of charge* is
-the limit of the battery management (Growatt ARK: 10 %); only the energy above
-it is usable.
+Choose the state of charge sensor **as the inverter reports it**, not a
+template that already subtracts a reserve. *Total capacity* is the capacity
+this sensor refers to (for example 10.24 kWh for four Growatt ARK modules).
+*Discharge limit* is the state of charge at which the inverter stops
+discharging in daily use, including any emergency reserve. Example Growatt
+ARK: the BMS always keeps 10 % (depth of discharge 90 %); with a 9 % emergency
+reserve on top, enter 19 %. Only the energy above it is usable.
 
 The consumption sensor must **not** contain loads that only run on surplus
 (immersion heater, electric heater switched by surplus). Otherwise they distort
@@ -54,7 +56,7 @@ Two devices:
 | Device | Entities |
 | --- | --- |
 | *SimplePV battery* | Full at, Empty at (at the current power) |
-| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge (with the 30-minute curve as attribute), Inputs (diagnostic) |
+| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge, with the 30-minute curve as attribute), Inputs (diagnostic) |
 
 ## Settings
 
@@ -83,7 +85,7 @@ title: Battery       # optional, empty string hides the title
 
 With P10 and P90 (Solcast) it shows the range from the cautious (P10) to the
 optimistic case (P90), otherwise the expected state of charge (P50). The load
-factor per curve is a setting. The red dashed line is the emergency reserve.
+factor per curve is a setting. The red dashed line is the discharge limit.
 
 ## Updates
 

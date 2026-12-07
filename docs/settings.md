@@ -14,7 +14,7 @@ Device *SimplePV battery*.
 | Discharging efficiency | 95 | % | Share of the stored energy that reaches the house when discharging. Lower values make the battery empty faster in the forecast. |
 | Max charging power | 5 | kW | Highest power the battery can take. PV surplus above it cannot be stored: it is free for loads or exported. |
 | Max discharging power | 5 | kW | Highest power the battery can deliver. Consumption above it comes from the grid and does not drain the battery further. |
-| Lowest state of charge | from the wizard (10) | % | Limit of the battery management, for example 10 % for Growatt ARK. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". |
+| Discharge limit | from the wizard (10) | % | State of charge (of the total capacity) at which the inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %, with a 9 % emergency reserve on top enter 19 %. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". |
 
 ## Forecast and surplus control
 

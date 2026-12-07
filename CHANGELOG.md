@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2
+
+- "Lowest state of charge" is now called **discharge limit**: the state of
+  charge at which the inverter stops discharging, including any emergency
+  reserve (Growatt ARK example: 10 % BMS + 9 % reserve = 19 %). Use the state
+  of charge sensor as the inverter reports it
+- "State of charge" is now **"State of charge forecast"**: its state is the
+  current state of charge (no more fluttering), the 30-minute curve stays in
+  the `forecast` attribute. The highest value of the day is gone
+
 ## 0.3.1
 
 - "Configure" changes every answer of the setup wizard later (sensors,

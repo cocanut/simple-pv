@@ -9,7 +9,10 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.simple_pv.const import DOMAIN
 
@@ -91,7 +94,7 @@ async def test_full_at_from_charging_power(hass: HomeAssistant) -> None:
 
 @pytest.mark.usefixtures("setup")
 async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
-    forecast = hass.states.get("sensor.simplepv_forecast_state_of_charge")
+    forecast = hass.states.get("sensor.simplepv_forecast_state_of_charge_forecast")
     assert forecast is not None
     assert forecast.attributes["quantiles_available"] is True
     curve = forecast.attributes["forecast"]
@@ -100,7 +103,8 @@ async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
     # with quantiles only the P10 and P90 curves are shown
     assert all(set(p) == {"time", "p10", "p90"} for p in curve)
     assert all(p["p10"] <= p["p90"] for p in curve)
-    assert float(forecast.state) == 100.0
+    # The state is the current state of charge, the curve is the attribute
+    assert float(forecast.state) == 50.0
 
     tomorrow = hass.states.get("binary_sensor.simplepv_forecast_battery_full_tomorrow")
     assert tomorrow is not None
@@ -174,7 +178,7 @@ async def test_fallback_load_is_a_setting(hass: HomeAssistant) -> None:
 
 @pytest.mark.usefixtures("setup")
 async def test_curve_load_factors_are_settings(hass: HomeAssistant) -> None:
-    sensor = "sensor.simplepv_forecast_state_of_charge"
+    sensor = "sensor.simplepv_forecast_state_of_charge_forecast"
     before = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
     await set_number(hass, "number.simplepv_forecast_load_factor_curve_p10", 2.0)
     after = hass.states.get(sensor).attributes["forecast"][4]["p10"]  # type: ignore[union-attr]
@@ -275,3 +279,29 @@ async def test_broken_forecast_entries_are_skipped(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.solcast_tomorrow", "24", {"detailedForecast": None})
     await refresh(hass)
     assert value(hass, STATUS) == "problem"  # falls back to the last forecast
+
+
+@pytest.mark.usefixtures("setup")
+async def test_soc_forecast_state_is_current_soc_and_steady(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Agreed 7 Dec 2026: the state follows the SoC sensor and does not
+    flutter within a 30-minute slot while the SoC stays the same."""
+    entity_id = "sensor.simplepv_forecast_state_of_charge_forecast"
+    values = []
+    for _ in range(4):
+        freezer.tick(timedelta(minutes=7))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        state = hass.states.get(entity_id)
+        assert state is not None
+        values.append(float(state.state))
+    assert values == [50.0] * 4
+
+    hass.states.async_set("sensor.soc", "21", {"unit_of_measurement": "%"})
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert float(state.state) == 21.0

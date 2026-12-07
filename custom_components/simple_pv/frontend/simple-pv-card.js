@@ -11,7 +11,7 @@ const TEXT = {
     now: "now",
     noData: "No forecast yet",
     notFound: "Entity not found",
-    reserve: "Emergency reserve",
+    reserve: "Discharge limit",
   },
   de: {
     title: "Batterieprognose",
@@ -22,7 +22,7 @@ const TEXT = {
     now: "jetzt",
     noData: "Noch keine Prognose",
     notFound: "Entität nicht gefunden",
-    reserve: "Notstrom-Grenze",
+    reserve: "Entladegrenze",
   },
 };
 
