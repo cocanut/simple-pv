@@ -12,6 +12,9 @@ const TEXT = {
     noData: "No forecast yet",
     notFound: "Entity not found",
     reserve: "Discharge limit",
+    days: "Days",
+    titleField: "Title",
+    entityField: "Entity",
   },
   de: {
     title: "Batterieprognose",
@@ -23,8 +26,15 @@ const TEXT = {
     noData: "Noch keine Prognose",
     notFound: "Entität nicht gefunden",
     reserve: "Entladegrenze",
+    days: "Tage",
+    titleField: "Titel",
+    entityField: "Entität",
   },
 };
+
+// Days shown by default; the forecast rarely reaches beyond 7 days (Solcast)
+const DEFAULT_DAYS = 2;
+const MAX_DAYS = 7;
 
 const W = 600;
 const H = 220;
@@ -36,8 +46,23 @@ function esc(value) {
 
 class SimplePvForecastCard extends HTMLElement {
   setConfig(config) {
-    this._config = { hours: 48, ...config };
+    this._config = { ...config };
     this._lastKey = undefined;
+  }
+
+  // Hours ahead: "days" wins, the older "hours" option still works
+  _hoursAhead() {
+    const days = Number(this._config.days);
+    if (days > 0) return Math.min(days, MAX_DAYS) * 24;
+    const hours = Number(this._config.hours);
+    return hours > 0 ? hours : DEFAULT_DAYS * 24;
+  }
+
+  // Forecast points from now to now + the chosen time. A shorter forecast
+  // simply ends at its last point.
+  _visiblePoints(forecast, now = Date.now()) {
+    const end = now + this._hoursAhead() * 3600e3;
+    return (forecast || []).map((p) => ({ ...p, ts: Date.parse(p.time) })).filter((p) => p.ts <= end);
   }
 
   set hass(hass) {
@@ -62,7 +87,23 @@ class SimplePvForecastCard extends HTMLElement {
 
   static getStubConfig(hass) {
     const card = new SimplePvForecastCard();
-    return { entity: card._findEntity(hass, "sensor", "soc_forecast") || "" };
+    return { entity: card._findEntity(hass, "sensor", "soc_forecast") || "", days: DEFAULT_DAYS };
+  }
+
+  // Visual editor (Home Assistant builds the form from this schema)
+  static getConfigForm() {
+    return {
+      schema: [
+        { name: "days", selector: { number: { min: 1, max: MAX_DAYS, step: 1, mode: "slider" } } },
+        { name: "title", selector: { text: {} } },
+        { name: "entity", selector: { entity: { filter: { integration: "simple_pv", domain: "sensor" } } } },
+      ],
+      computeLabel: (field, hass) => {
+        const lang = (hass?.language || "en").split("-")[0];
+        const t = TEXT[lang] || TEXT.en;
+        return { days: t.days, title: t.titleField, entity: t.entityField }[field.name];
+      },
+    };
   }
 
   _text() {
@@ -91,9 +132,7 @@ class SimplePvForecastCard extends HTMLElement {
     if (!state) {
       body = `<div class="msg">${esc(t.notFound)}</div>`;
     } else {
-      const points = (state.attributes.forecast || []).map((p) => ({ ...p, ts: Date.parse(p.time) }));
-      const end = Date.now() + this._config.hours * 3600e3;
-      const shown = points.filter((p) => p.ts <= end);
+      const shown = this._visiblePoints(state.attributes.forecast);
       body = shown.length < 2 ? `<div class="msg">${esc(t.noData)}</div>` : this._chart(shown, minSoc, t);
     }
     this.shadowRoot.innerHTML = `

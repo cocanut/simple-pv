@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- Battery forecast card: new option **days** (1 to 7, default 2) in the
+  visual card editor, together with title and entity. The card ends at the
+  end of the forecast if it is shorter. `hours` still works
+- Card tests with Node (no extra dependencies) in the CI
+
 ## 0.3.2
 
 - "Lowest state of charge" is now called **discharge limit**: the state of

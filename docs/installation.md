@@ -79,9 +79,13 @@ Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**
 
 ```yaml
 type: custom:simple-pv-forecast-card
-hours: 48            # optional, how far ahead to show
+days: 2              # optional, days ahead (1 to 7, up to the forecast's end)
 title: Battery       # optional, empty string hides the title
 ```
+
+All options are also in the visual card editor. The card never shows more
+than the forecast provides (Solcast 7 days, Forecast.Solar 2 days). The older
+option `hours` still works; `days` wins if both are set.
 
 With P10 and P90 (Solcast) it shows the range from the cautious (P10) to the
 optimistic case (P90), otherwise the expected state of charge (P50). The load
