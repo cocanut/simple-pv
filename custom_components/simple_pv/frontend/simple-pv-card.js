@@ -4,7 +4,7 @@
 
 const TEXT = {
   en: {
-    title: "Battery",
+    title: "Power forecast",
     battery: "Battery",
     photovoltaics: "Photovoltaics",
     pv: "PV",
@@ -13,7 +13,8 @@ const TEXT = {
     nothing: "Nothing selected",
     notFound: "Entity not found",
     loadError: "Chart library could not be loaded",
-    reserve: "Discharge limit",
+    reserve: "Emergency reserve",
+    usableSoc: "Usable state of charge",
     days: "Days",
     titleField: "Title",
     show_battery: "Show battery",
@@ -21,7 +22,11 @@ const TEXT = {
     show_p10: "Forecast P10 (cautious)",
     show_p50: "Forecast P50 (expected)",
     show_p90: "Forecast P90 (optimistic)",
-    show_limit: "Discharge limit",
+    soc_basis: "Curves refer to",
+    basis_real: "State of charge (inverter)",
+    basis_usable: "Usable state of charge (SimplePV)",
+    show_reserve: "Area discharge limit to emergency discharge limit",
+    reserve_color: "Colour of the area",
     y_min: "Y-axis minimum (%)",
     y_max: "Y-axis maximum (%)",
     show_pv: "Show PV forecast",
@@ -32,7 +37,7 @@ const TEXT = {
     yError: "The minimum must be below the maximum. The card uses 0 to 100 % until then.",
   },
   de: {
-    title: "Batterie",
+    title: "Strom Prognose",
     battery: "Batterie",
     photovoltaics: "Photovoltaik",
     pv: "PV",
@@ -41,7 +46,8 @@ const TEXT = {
     nothing: "Nichts ausgewählt",
     notFound: "Entität nicht gefunden",
     loadError: "Diagramm-Bibliothek konnte nicht geladen werden",
-    reserve: "Entladegrenze",
+    reserve: "Notstrom-Reserve",
+    usableSoc: "Nutzbarer Ladezustand",
     days: "Tage",
     titleField: "Titel",
     show_battery: "Batterie anzeigen",
@@ -49,7 +55,11 @@ const TEXT = {
     show_p10: "Prognose P10 (vorsichtig)",
     show_p50: "Prognose P50 (erwartet)",
     show_p90: "Prognose P90 (optimistisch)",
-    show_limit: "Entladegrenze",
+    soc_basis: "Kurven beziehen sich auf",
+    basis_real: "Ladezustand (Wechselrichter)",
+    basis_usable: "Nutzbaren Ladezustand (SimplePV)",
+    show_reserve: "Fläche Entladegrenze bis Notstrom-Entladegrenze",
+    reserve_color: "Farbe der Fläche",
     y_min: "Y-Achse Minimum (%)",
     y_max: "Y-Achse Maximum (%)",
     show_pv: "PV-Prognose anzeigen",
@@ -74,7 +84,9 @@ const DEFAULTS = {
   show_p10: true,
   show_p50: true,
   show_p90: true,
-  show_limit: true,
+  soc_basis: "real",
+  show_reserve: true,
+  reserve_color: null,
   y_min: 0,
   y_max: 100,
   show_pv: true,
@@ -83,6 +95,37 @@ const DEFAULTS = {
   show_pv_p50: true,
   show_pv_p90: true,
 };
+
+// HA's colour list with its default values: used when the theme does not
+// answer (yet). Without it, "lime" would be drawn as the CSS colour lime.
+const THEME_COLORS = {
+  primary: "#03a9f4",
+  accent: "#ff9800",
+  red: "#f44336",
+  pink: "#e91e63",
+  purple: "#926bc7",
+  "deep-purple": "#6e41ab",
+  indigo: "#3f51b5",
+  blue: "#2196f3",
+  "light-blue": "#03a9f4",
+  cyan: "#00bcd4",
+  teal: "#009688",
+  green: "#4caf50",
+  "light-green": "#8bc34a",
+  lime: "#cddc39",
+  yellow: "#ffeb3b",
+  amber: "#ffc107",
+  orange: "#ff9800",
+  "deep-orange": "#ff6f22",
+  brown: "#795548",
+  "light-grey": "#bdbdbd",
+  grey: "#9e9e9e",
+  "dark-grey": "#606060",
+  "blue-grey": "#607d8b",
+  black: "#000000",
+  white: "#ffffff",
+};
+const RESERVE_COLOR = "yellow";
 
 const QUANTILES = ["p10", "p50", "p90"];
 // Battery curves: keys "p10".."p90" (%); PV curves: "pv_p10".."pv_p90" (kW)
@@ -108,7 +151,14 @@ function alpha(color, a) {
 function colorOf(value, fallback, resolve) {
   if (Array.isArray(value) && value.length === 3) return `rgb(${value.join(", ")})`;
   if (typeof value !== "string" || !value) return fallback;
-  return resolve?.(value) || value;
+  return resolve?.(value) || THEME_COLORS[value] || value;
+}
+
+// State of charge without the part below the discharge limit (as the sensor
+// "Usable state of charge")
+function usableSoc(soc, empty) {
+  if (typeof soc !== "number" || !(empty < 100)) return soc;
+  return Math.min(Math.max(((soc - empty) / (100 - empty)) * 100, 0), 100);
 }
 
 function textFor(language) {
@@ -127,6 +177,9 @@ function validateConfig(config) {
 // Configuration with defaults; an invalid y-range falls back to 0-100 %
 function normalizeConfig(config) {
   const merged = { ...DEFAULTS, ...config };
+  // the dashed limit line of 0.5 became the reserve area
+  if (config.show_reserve === undefined && config.show_limit === false) merged.show_reserve = false;
+  if (merged.soc_basis !== "usable") merged.soc_basis = "real";
   merged.y_min = Math.min(Math.max(Number(merged.y_min) || 0, 0), 99);
   merged.y_max = Math.min(Math.max(Number(merged.y_max) || 100, 1), 100);
   if (validateConfig(merged)) {
@@ -183,8 +236,21 @@ function editorSchema(avail, t = TEXT.en) {
       schema: [
         toggle("show_battery"),
         color("battery_color"),
+        {
+          name: "soc_basis",
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: [
+                { value: "real", label: t.basis_real },
+                { value: "usable", label: t.basis_usable },
+              ],
+            },
+          },
+        },
         ...curves("battery"),
-        toggle("show_limit"),
+        toggle("show_reserve"),
+        color("reserve_color"),
         percent("y_min", 0, 99),
         percent("y_max", 1, 100),
       ],
@@ -217,9 +283,20 @@ function bandFor(curves) {
   return [curves[curves.length - 1], curves[0]];
 }
 
-// Data columns, series and areas for uPlot
-function chartSeries(points, config, avail, colors = {}) {
+// Area between discharge limit and emergency discharge limit, in the chosen
+// basis (real: e.g. 10 to 19 %, usable: 0 to 10 %); null if there is none
+function reserveArea(cfg, limits) {
+  const { empty, reserve } = limits;
+  if (!cfg.show_battery || !cfg.show_reserve) return null;
+  if (typeof empty !== "number" || typeof reserve !== "number" || !(reserve > empty)) return null;
+  return cfg.soc_basis === "usable" ? [0, usableSoc(reserve, empty)] : [empty, reserve];
+}
+
+// Data columns, series and areas for uPlot. `limits` holds the discharge
+// limit (empty) and the emergency discharge limit (reserve) in %.
+function chartSeries(points, config, avail, colors = {}, limits = {}) {
   const cfg = normalizeConfig(config);
+  const usable = cfg.soc_basis === "usable" && typeof limits.empty === "number";
   const series = [];
   const bands = [];
   for (const section of Object.keys(SECTIONS)) {
@@ -232,7 +309,9 @@ function chartSeries(points, config, avail, colors = {}) {
     const band = bandFor(curves);
     if (band) bands.push({ section, keys: band.map(s.key), color });
   }
-  const data = [points.map((p) => p.ts / 1000), ...series.map((s) => points.map((p) => p[s.key]))];
+  const value = (p, s) => (s.section === "battery" && usable ? usableSoc(p[s.key], limits.empty) : p[s.key]);
+  const data = [points.map((p) => p.ts / 1000), ...series.map((s) => points.map((p) => value(p, s)))];
+  const area = reserveArea(cfg, limits);
   const index = (key) => series.findIndex((s) => s.key === key) + 1;
   const battery = series.some((s) => s.section === "battery");
   return {
@@ -240,7 +319,12 @@ function chartSeries(points, config, avail, colors = {}) {
     series,
     bands: bands.map((b) => ({ ...b, series: b.keys.map(index) })),
     yRange: [cfg.y_min, cfg.y_max],
-    limit: battery && cfg.show_limit,
+    reserve: area && {
+      range: area,
+      color: colorOf(cfg.reserve_color, colorOf(RESERVE_COLOR), colors.resolve),
+    },
+    usable,
+    batteryColor: colorOf(cfg.battery_color, colors.battery, colors.resolve),
     battery,
     pv: series.some((s) => s.section === "pv"),
     pvSide: battery ? "right" : "left",
@@ -288,13 +372,11 @@ class SimplePvForecastCard extends HTMLElement {
     this._hass = hass;
     const entityId = this._entityId();
     const state = entityId ? hass.states[entityId] : undefined;
-    const limitId = this._config.reserve_entity || this._findEntity(hass, "number", "battery_min_soc");
-    const limit = limitId ? hass.states[limitId] : undefined;
-    const key = `${state?.last_updated}|${limit?.state}|${hass.language}`;
+    // theme colours are read again on each update (a theme can load late)
+    const key = `${state?.last_updated}|${hass.language}|${hass.themes?.theme}|${hass.themes?.darkMode}`;
     if (key === this._lastKey) return;
     this._lastKey = key;
     this._state = state;
-    this._limit = limit ? Number(limit.state) : undefined;
     this._render();
   }
 
@@ -344,7 +426,6 @@ class SimplePvForecastCard extends HTMLElement {
       <link rel="stylesheet" href="${UPLOT_CSS}">
       <style>
         ha-card { padding-bottom: 8px; overflow: hidden; }
-        .card-header { margin: 0; padding: 16px 16px 4px; font-size: 1.2em; font-weight: 500; }
         .chart { position: relative; padding: 0 8px; min-height: ${HEIGHT}px; }
         .msg { padding: 16px; color: var(--secondary-text-color); }
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
@@ -356,15 +437,16 @@ class SimplePvForecastCard extends HTMLElement {
         .tooltip b { font-weight: 500; }
         .u-select { background: var(--primary-color, #03a9f4); opacity: 0.15; }
       </style>
-      <ha-card><div class="header"></div><div class="chart"></div><div class="legend"></div></ha-card>`;
+      <ha-card><div class="chart"></div><div class="legend"></div></ha-card>`;
   }
 
   async _render() {
     this._shell();
     const t = this._text();
     const root = this.shadowRoot;
+    // HA's own card header: same font and size as the other cards
     const title = this._config.title ?? t.title;
-    root.querySelector(".header").innerHTML = title ? `<h1 class="card-header">${esc(title)}</h1>` : "";
+    root.querySelector("ha-card").header = title || undefined;
     const chartEl = root.querySelector(".chart");
     const legendEl = root.querySelector(".legend");
     const message = (text) => {
@@ -382,15 +464,18 @@ class SimplePvForecastCard extends HTMLElement {
       return message(t.loadError);
     }
     const c = this._colors();
-    const spec = chartSeries(points, this._config, availability(points), {
-      battery: c.battery,
-      pv: c.pv,
-      resolve: c.resolve,
-    });
+    const attrs = this._state.attributes;
+    const spec = chartSeries(
+      points,
+      this._config,
+      availability(points),
+      { battery: c.battery, pv: c.pv, resolve: c.resolve },
+      { empty: attrs.empty_soc, reserve: attrs.reserve_soc },
+    );
     if (!spec.series.length) return message(t.nothing);
     legendEl.innerHTML = this._legend(spec, t, c);
 
-    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.limit, this._hass.language]);
+    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
       // Same series: keep the zoom while the user looks at a part
       this._chart.setData(spec.data, !this._zoomed);
@@ -410,19 +495,18 @@ class SimplePvForecastCard extends HTMLElement {
     return {
       battery: v("--info-color", "#039be5"),
       pv: v("--warning-color", "#ffa600"),
-      limit: v("--error-color", "#db4437"),
       text: v("--secondary-text-color", "#727272"),
       grid: v("--divider-color", "rgba(0,0,0,0.12)"),
       // theme colour names from the editor, e.g. "green" -> --green-color
-      resolve: (name) => (/^[a-z][a-z-]*$/.test(name) ? v(`--${name}-color`, undefined) : undefined),
+      resolve: (name) => (/^[a-z][a-z-]*$/.test(name) ? v(`--${name}-color`, THEME_COLORS[name]) : undefined),
     };
   }
 
-  // One entry per section (its curves listed), plus the discharge limit
+  // One entry per section (its curves listed), plus the reserve area
   _legend(spec, t, c) {
     const items = [];
     for (const [section, label, unit] of [
-      ["battery", t.soc, "%"],
+      ["battery", spec.usable ? t.usableSoc : t.soc, "%"],
       ["pv", t.pv, "kW"],
     ]) {
       const curves = spec.series.filter((s) => s.section === section);
@@ -430,9 +514,7 @@ class SimplePvForecastCard extends HTMLElement {
       const names = curves.map((s) => s.quantile.toUpperCase()).join(" · ");
       items.push(`<span style="--c:${curves[0].color};--w:${LINE_WIDTH}px;--s:solid">${esc(`${label} ${names} (${unit})`)}</span>`);
     }
-    if (spec.limit && this._limit !== undefined && !Number.isNaN(this._limit)) {
-      items.push(`<span style="--c:${c.limit};--w:1px;--s:dashed">${esc(t.reserve)}</span>`);
-    }
+    if (spec.reserve) items.push(`<span class="area" style="--c:${spec.reserve.color}">${esc(t.reserve)}</span>`);
     return items.join("");
   }
 
@@ -447,7 +529,7 @@ class SimplePvForecastCard extends HTMLElement {
     const series = [
       { value: (u, v) => (v == null ? "" : fmtFull.format(new Date(v * 1000))) },
       ...spec.series.map((s) => ({
-        label: `${s.section === "pv" ? t.pv : t.soc} ${s.quantile.toUpperCase()}`,
+        label: `${s.section === "pv" ? t.pv : spec.usable ? t.usableSoc : t.soc} ${s.quantile.toUpperCase()}`,
         scale: s.scale,
         stroke: s.color,
         width: s.width,
@@ -471,7 +553,7 @@ class SimplePvForecastCard extends HTMLElement {
     if (spec.battery) {
       axes.push({
         scale: "%",
-        stroke: c.text,
+        stroke: spec.batteryColor,
         grid: { stroke: c.grid, width: 1 },
         ticks: { stroke: c.grid },
         splits: () => percentSplits(spec.yRange[0], spec.yRange[1]),
@@ -508,6 +590,7 @@ class SimplePvForecastCard extends HTMLElement {
       bands: spec.bands.map((b) => ({ series: b.series, fill: alpha(b.color, b.section === "pv" ? 0.14 : 0.18) })),
       axes,
       hooks: {
+        drawClear: [(u) => card._drawReserve(u, spec)],
         draw: [(u) => card._drawExtras(u, spec, c)],
         setCursor: [(u) => card._tooltip(u, spec, t, fmtFull, number)],
         setScale: [
@@ -521,7 +604,22 @@ class SimplePvForecastCard extends HTMLElement {
     };
   }
 
-  // Midnight lines and the discharge limit
+  // Reserve area (under the curves) and midnight lines
+  _drawReserve(u, spec) {
+    if (!spec.reserve) return;
+    const { ctx, bbox } = u;
+    const [from, to] = spec.reserve.range;
+    const top = u.valToPos(to, "%", true);
+    const bottom = u.valToPos(from, "%", true);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
+    ctx.clip();
+    ctx.fillStyle = alpha(spec.reserve.color, 0.3);
+    ctx.fillRect(bbox.left, top, bbox.width, bottom - top);
+    ctx.restore();
+  }
+
   _drawExtras(u, spec, c) {
     const { ctx, bbox } = u;
     ctx.save();
@@ -539,16 +637,6 @@ class SimplePvForecastCard extends HTMLElement {
       ctx.beginPath();
       ctx.moveTo(x, bbox.top);
       ctx.lineTo(x, bbox.top + bbox.height);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    if (spec.limit && this._limit !== undefined && !Number.isNaN(this._limit)) {
-      const y = Math.round(u.valToPos(this._limit, "%", true));
-      ctx.strokeStyle = c.limit;
-      ctx.setLineDash([4 * devicePixelRatio, 4 * devicePixelRatio]);
-      ctx.beginPath();
-      ctx.moveTo(bbox.left, y);
-      ctx.lineTo(bbox.left + bbox.width, y);
       ctx.stroke();
     }
     ctx.restore();
@@ -571,7 +659,7 @@ class SimplePvForecastCard extends HTMLElement {
       const value = u.data[i + 1][idx];
       if (value == null) return;
       const pv = s.section === "pv";
-      const label = `${pv ? t.pv : t.soc} ${s.quantile.toUpperCase()}`;
+      const label = `${pv ? t.pv : spec.usable ? t.usableSoc : t.soc} ${s.quantile.toUpperCase()}`;
       rows.push(`${esc(label)}: ${esc(number.format(value))} ${pv ? "kW" : "%"}`);
     });
     tip.innerHTML = rows.join("<br>");
@@ -655,6 +743,9 @@ SimplePvForecastCard.logic = {
   enabledCurves,
   bandFor,
   colorOf,
+  usableSoc,
+  THEME_COLORS,
+  TEXT,
   alpha,
   percentSplits,
 };

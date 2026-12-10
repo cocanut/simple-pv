@@ -60,12 +60,12 @@ async def test_wizard_values_come_from_the_entry(hass: HomeAssistant) -> None:
         hass,
         [
             _number("number.simplepv_battery_total_capacity", 9.21),
-            _number("number.simplepv_battery_discharge_limit", 5.0),
+            _number("number.simplepv_battery_emergency_discharge_limit", 5.0),
         ],
     )
     entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
     await _start(hass, entry)
     capacity = hass.states.get("number.simplepv_battery_total_capacity")
-    minimum = hass.states.get("number.simplepv_battery_discharge_limit")
+    minimum = hass.states.get("number.simplepv_battery_emergency_discharge_limit")
     assert capacity is not None and float(capacity.state) == 10.24
     assert minimum is not None and float(minimum.state) == 10.0

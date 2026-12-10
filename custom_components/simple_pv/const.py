@@ -16,9 +16,13 @@ NAME: Final = "SimplePV"
 CONF_BATTERY_SOC: Final = "battery_soc"
 # Total (nominal) capacity; the state of charge sensor refers to it
 CONF_BATTERY_CAPACITY: Final = "battery_capacity"
-# Discharge limit: state of charge at which the inverter stops discharging in
-# daily use, including any emergency reserve (for example 19 %)
+# Emergency discharge limit: state of charge at which the inverter stops
+# discharging in daily use, including any emergency reserve (for example 19 %).
+# The key keeps its old name so existing setups keep their value.
 CONF_BATTERY_MIN_SOC: Final = "battery_min_soc"
+# Discharge limit: the part the BMS always keeps (Growatt ARK: 10 %); never
+# above the emergency discharge limit. Base of the usable state of charge.
+CONF_BATTERY_EMPTY_SOC: Final = "battery_empty_soc"
 CONF_BATTERY_CHARGE_POWER: Final = "battery_charge_power"
 CONF_BATTERY_DISCHARGE_POWER: Final = "battery_discharge_power"
 CONF_GRID_IMPORT_POWER: Final = "grid_import_power"
@@ -39,7 +43,8 @@ FORECAST_INTEGRATIONS: Final = (
 )
 
 DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
-DEFAULT_BATTERY_MIN_SOC: Final = 10.0
+DEFAULT_BATTERY_MIN_SOC: Final = 0.0
+DEFAULT_BATTERY_EMPTY_SOC: Final = 0.0
 
 # Load profile: hourly means of the last 14 days, reloaded every hour
 PROFILE_DAYS: Final = 14
@@ -78,6 +83,7 @@ class Setting(StrEnum):
     MAX_CHARGE_POWER = "max_charge_power"
     MAX_DISCHARGE_POWER = "max_discharge_power"
     MIN_SOC = "battery_min_soc"
+    EMPTY_SOC = "battery_empty_soc"
 
 
 DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
@@ -94,7 +100,8 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.DISCHARGE_EFFICIENCY: 95.0,
     Setting.MAX_CHARGE_POWER: 5.0,
     Setting.MAX_DISCHARGE_POWER: 5.0,
-    Setting.MIN_SOC: 10.0,
+    Setting.MIN_SOC: 0.0,
+    Setting.EMPTY_SOC: 0.0,
 }
 
 # Settings that come from the setup wizard: stored in the config entry, so
@@ -102,6 +109,7 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
 ENTRY_SETTINGS: Final[dict[Setting, str]] = {
     Setting.CAPACITY: CONF_BATTERY_CAPACITY,
     Setting.MIN_SOC: CONF_BATTERY_MIN_SOC,
+    Setting.EMPTY_SOC: CONF_BATTERY_EMPTY_SOC,
 }
 
 CURVE_FACTORS: Final = {

@@ -14,16 +14,18 @@ public GitHub repositories.
 
 ## Setup wizard
 
-**Step 1, battery and grid:** state of charge, total capacity, discharge limit, charging and discharging power, grid import and export power, and the
+**Step 1, battery and grid:** state of charge, total capacity, emergency discharge limit, discharge limit, charging and discharging power, grid import and export power, and the
 household consumption.
 
 Choose the state of charge sensor **as the inverter reports it**, not a
 template that already subtracts a reserve. *Total capacity* is the capacity
 this sensor refers to (for example 10.24 kWh for four Growatt ARK modules).
-*Discharge limit* is the state of charge at which the inverter stops
-discharging in daily use, including any emergency reserve. Example Growatt
-ARK: the BMS always keeps 10 % (depth of discharge 90 %); with a 9 % emergency
-reserve on top, enter 19 %. Only the energy above it is usable.
+*Emergency discharge limit* is the state of charge at which the inverter
+stops discharging in daily use, including any emergency reserve. Example
+Growatt ARK: the BMS always keeps 10 % (depth of discharge 90 %); with a 9 %
+emergency reserve on top, enter 19 %. Only the energy above it is used in the
+forecast. *Discharge limit* is what the BMS always keeps (Growatt ARK: 10 %);
+it must not be above the emergency discharge limit. Both start at 0 %.
 
 The consumption sensor must **not** contain loads that only run on surplus
 (immersion heater, electric heater switched by surplus). Otherwise they distort
@@ -87,14 +89,17 @@ All curves are thin solid lines.
 
 ```yaml
 type: custom:simple-pv-forecast-card
-title: Batterie     # default "Battery" / "Batterie"; empty string hides it
+title: Strom Prognose  # default "Power forecast" / "Strom Prognose"; empty string hides it
 days: 2             # days ahead, 1 to 7 (never more than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: blue  # optional: HA colour name or any CSS colour, default: theme
 show_p10: true
 show_p50: true
 show_p90: true
-show_limit: true    # red dashed line at the discharge limit
+soc_basis: real     # real: state of charge of the inverter; usable: the
+                    # sensor "Usable state of charge" (curves and area converted)
+show_reserve: true  # area between discharge limit and emergency discharge limit
+reserve_color: yellow          # optional: HA colour name or any CSS colour
 y_min: 0            # 0 to 99 %
 y_max: 100          # 1 to 100 %
 show_pv: true       # PV section: PV forecast in kW

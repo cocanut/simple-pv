@@ -11,9 +11,10 @@ from homeassistant.components.number import (
 )
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import ENTRY_SETTINGS, Group, Setting
+from .const import DOMAIN, ENTRY_SETTINGS, Group, Setting
 from .coordinator import SimplePvConfigEntry, SimplePvCoordinator
 from .entity import SimplePvEntity
 
@@ -149,6 +150,15 @@ NUMBERS: tuple[SettingDescription, ...] = (
         native_step=1,
         native_unit_of_measurement=PERCENTAGE,
     ),
+    SettingDescription(
+        key=Setting.EMPTY_SOC,
+        setting=Setting.EMPTY_SOC,
+        group=Group.BATTERY,
+        native_min_value=0,
+        native_max_value=50,
+        native_step=1,
+        native_unit_of_measurement=PERCENTAGE,
+    ),
 )
 
 
@@ -198,5 +208,15 @@ class SettingNumber(SimplePvEntity, RestoreNumber):
         return float(self.coordinator.settings[self.entity_description.setting])
 
     async def async_set_native_value(self, value: float) -> None:
-        """Change the setting."""
-        await self.coordinator.async_set_setting(self.entity_description.setting, value)
+        """Change the setting.
+
+        The discharge limit stays at or below the emergency discharge limit.
+        """
+        setting = self.entity_description.setting
+        settings = {**self.coordinator.settings, setting: value}
+        if float(settings[Setting.EMPTY_SOC]) > float(settings[Setting.MIN_SOC]):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="empty_above_reserve"
+            )
+        await self.coordinator.async_set_setting(setting, value)
+        self.async_write_ha_state()

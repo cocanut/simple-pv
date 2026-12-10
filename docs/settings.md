@@ -14,7 +14,13 @@ Device *SimplePV battery*.
 | Discharging efficiency | 95 | % | Share of the stored energy that reaches the house when discharging. Lower values make the battery empty faster in the forecast. |
 | Max charging power | 5 | kW | Highest power the battery can take. PV surplus above it cannot be stored: it is free for loads or exported. |
 | Max discharging power | 5 | kW | Highest power the battery can deliver. Consumption above it comes from the grid and does not drain the battery further. |
-| Discharge limit | from the wizard (10) | % | State of charge (of the total capacity) at which the inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %, with a 9 % emergency reserve on top enter 19 %. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". |
+| Emergency discharge limit | from the wizard (0) | % | State of charge (of the total capacity) at which the inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %, with a 9 % emergency reserve on top enter 19 %. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". Called "Discharge limit" before 0.6.0. |
+| Discharge limit | from the wizard (0) | % | State of charge the battery always keeps (Growatt ARK: 10 %). At most the emergency discharge limit. Base of the sensor *Usable state of charge*, and the card shows the area between the two limits. Also under "Configure". |
+
+The sensor *Usable state of charge* (device *SimplePV battery*) is the state
+of charge without the part below the discharge limit:
+(SoC − discharge limit) ÷ (100 − discharge limit) × 100, at least 0 %.
+With 10 % it is (SoC − 10) × 10/9.
 
 ## Forecast and surplus control
 
