@@ -17,6 +17,8 @@ from .coordinator import SimplePvConfigEntry, SimplePvCoordinator
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = f"/{DOMAIN}/simple-pv-card.js"
+# Third-party chart library (uPlot, MIT), loaded by the card on demand
+VENDOR_URL = f"/{DOMAIN}/vendor"
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -29,9 +31,14 @@ PLATFORMS: list[Platform] = [
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve the dashboard card and load it in every dashboard."""
     integration = await async_get_integration(hass, DOMAIN)
-    card = Path(__file__).parent / "frontend" / "simple-pv-card.js"
+    frontend = Path(__file__).parent / "frontend"
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(card), cache_headers=False)]
+        [
+            StaticPathConfig(
+                CARD_URL, str(frontend / "simple-pv-card.js"), cache_headers=False
+            ),
+            StaticPathConfig(VENDOR_URL, str(frontend / "vendor"), cache_headers=True),
+        ]
     )
     add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
     return True

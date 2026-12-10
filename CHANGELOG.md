@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- Battery forecast card rebuilt on [uPlot](https://github.com/leeoniya/uPlot)
+  (MIT, shipped in `frontend/vendor`, no build step)
+- Switches in the visual editor for the P10, P50 and P90 curves, the P10–P90
+  area, the discharge limit and the PV forecast; only for what the forecast
+  provides
+- PV forecast in kW on a right axis, tooltip with all values, drag to zoom
+  (double-click resets; the zoom survives forecast updates)
+- Y-axis minimum (0–99 %) and maximum (1–100 %)
+- The state of charge forecast now carries P50 also with Solcast, and the PV
+  forecast per slot (`pv_p10`, `pv_p50`, `pv_p90` in kW) in its `forecast`
+  attribute
+
 ## 0.3.3
 
 - Battery forecast card: new option **days** (1 to 7, default 2) in the

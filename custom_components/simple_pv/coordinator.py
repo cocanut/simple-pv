@@ -61,7 +61,7 @@ from .core.forecast import (
     surely_full,
 )
 from .core.load_profile import hourly_profile
-from .core.models import Battery, ForecastSlot, LoadModel, Quantile
+from .core.models import SLOT, Battery, ForecastSlot, LoadModel, Quantile
 from .forecast_source import async_read_forecast, fill_gaps, merge_quantiles
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,12 +83,19 @@ class Problem(StrEnum):
 
 @dataclass
 class CurvePoint:
-    """Forecast state of charge (percent) at one time; None = not shown."""
+    """Forecast at one time; None = not available.
+
+    ``p10``/``p50``/``p90``: state of charge in percent per curve.
+    ``pv_p10``/``pv_p50``/``pv_p90``: PV forecast in kW for the 30-minute slot.
+    """
 
     time: datetime
     p10: float | None = None
     p50: float | None = None
     p90: float | None = None
+    pv_p10: float | None = None
+    pv_p50: float | None = None
+    pv_p90: float | None = None
 
 
 @dataclass
@@ -370,8 +377,8 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         battery: Battery,
         has_quantiles: bool,
     ) -> list[CurvePoint]:
-        """P10 and P90 curves with quantiles, otherwise the P50 curve."""
-        wanted = [Quantile.P10, Quantile.P90] if has_quantiles else [Quantile.P50]
+        """All three curves with quantiles, otherwise the P50 curve, plus PV."""
+        wanted = list(Quantile) if has_quantiles else [Quantile.P50]
         sims = {
             q: simulate(
                 slots,
@@ -389,4 +396,10 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         for q, sim in sims.items():
             for point, sim_slot in zip(points, sim, strict=True):
                 setattr(point, q.value, round(sim_slot.soc_kwh / cap * 100, 1))
+        future = [s for s in slots if s.start + SLOT > now]
+        for point, slot in zip(points, future, strict=True):
+            point.pv_p50 = round(slot.p50, 3)
+            if has_quantiles:
+                point.pv_p10 = round(slot.pv(Quantile.P10), 3)
+                point.pv_p90 = round(slot.pv(Quantile.P90), 3)
         return points
