@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1
+
+- Forecast: the same Solcast sensor can be chosen for P10, P50 and P90; the
+  P10 and P90 sources now give their own P10/P90 values (before, all three PV
+  curves showed P50)
+- Card editor: colours are picked from Home Assistant's colour list (the
+  colour field did not react to the mouse on desktop). Colours set in 0.5.0
+  and CSS colours in YAML keep working
+- Card: all curves are thin solid lines, PV included
+
 ## 0.5.0
 
 - Forecast: any Solcast sensor works; the 30-minute forecast with P10/P90 is

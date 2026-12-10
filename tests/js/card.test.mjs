@@ -169,3 +169,33 @@ test("Test 8: the card asks for no fixed height, so nothing overlaps it", () => 
   assert.equal(options.rows, undefined);
   assert.equal(options.min_rows, undefined);
 });
+
+// Bugfixes 0.5.1 (agreed 10 Dec 2026)
+
+test("Fix 1: colour fields use HA's colour list (ui_color), which works with a mouse", () => {
+  const schema = L.editorSchema(SOLCAST_AVAIL());
+  for (const [name, key] of [["battery_section", "battery_color"], ["pv_section", "pv_color"]]) {
+    const field = section(schema, name).schema.find((f) => f.name === key);
+    assert.deepEqual(plain(field.selector), { ui_color: {} });
+  }
+  // a theme colour name is drawn in that theme's colour
+  const resolve = (name) => ({ green: "#43a047", "deep-purple": "#6e41ab" })[name];
+  const s = spec({ battery_color: "green", pv_color: "deep-purple" }, SOLCAST_AVAIL(), {
+    battery: "#039be5",
+    pv: "#ffa600",
+    resolve,
+  });
+  for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "#6e41ab" : "#43a047");
+  // colours from 0.5.0 ([r, g, b]) and YAML colours keep working
+  assert.equal(L.colorOf([1, 2, 3], "#000", resolve), "rgb(1, 2, 3)");
+  assert.equal(L.colorOf("#123456", "#000", resolve), "#123456");
+});
+
+test("Fix 2 and 3: every curve is a thin solid line, P50 and PV included", () => {
+  const s = spec({});
+  assert.equal(s.series.length, 6);
+  for (const x of s.series) {
+    assert.equal(x.width, 1.5);
+    assert.equal(x.dash, undefined);
+  }
+});
