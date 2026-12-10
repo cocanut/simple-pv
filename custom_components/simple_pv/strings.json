@@ -7,7 +7,8 @@
         "data": {
           "battery_soc": "Battery state of charge",
           "battery_capacity": "Total battery capacity",
-          "battery_min_soc": "Discharge limit",
+          "battery_min_soc": "Emergency discharge limit",
+          "battery_empty_soc": "Discharge limit",
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
@@ -18,6 +19,7 @@
           "battery_soc": "Sensor in percent of the total capacity, as reported by the inverter (not a sensor that already subtracts a reserve).",
           "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
           "battery_min_soc": "State of charge (of the total capacity) at which your inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %; with a 9 % emergency reserve on top, enter 19 %. The forecast never goes below it.",
+          "battery_empty_soc": "State of charge the battery always keeps (Growatt ARK: 10 %). At most the emergency discharge limit. The usable state of charge starts here at 0 %.",
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
@@ -44,7 +46,8 @@
       "single_instance_allowed": "This integration is already set up. Only one instance is possible."
     },
     "error": {
-      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast."
+      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast.",
+      "empty_above_reserve": "The discharge limit must not be above the emergency discharge limit."
     }
   },
   "options": {
@@ -55,7 +58,8 @@
         "data": {
           "battery_soc": "Battery state of charge",
           "battery_capacity": "Total battery capacity",
-          "battery_min_soc": "Discharge limit",
+          "battery_min_soc": "Emergency discharge limit",
+          "battery_empty_soc": "Discharge limit",
           "battery_charge_power": "Battery charging power",
           "battery_discharge_power": "Battery discharging power",
           "grid_import_power": "Grid import power",
@@ -66,6 +70,7 @@
           "battery_soc": "Sensor in percent of the total capacity, as reported by the inverter (not a sensor that already subtracts a reserve).",
           "battery_capacity": "Nominal capacity in kWh that the state of charge refers to, for example 10.24 kWh for four Growatt ARK modules.",
           "battery_min_soc": "State of charge (of the total capacity) at which your inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %; with a 9 % emergency reserve on top, enter 19 %. The forecast never goes below it.",
+          "battery_empty_soc": "State of charge the battery always keeps (Growatt ARK: 10 %). At most the emergency discharge limit. The usable state of charge starts here at 0 %.",
           "battery_charge_power": "Power flowing into the battery, in W or kW. Zero while discharging.",
           "battery_discharge_power": "Power flowing out of the battery, in W or kW. Zero while charging.",
           "grid_import_power": "Power drawn from the grid, in W or kW.",
@@ -89,7 +94,8 @@
       }
     },
     "error": {
-      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast."
+      "no_forecast": "SimplePV cannot read a forecast from this sensor. Choose a sensor of Solcast, Forecast.Solar or Open-Meteo Solar Forecast.",
+      "empty_above_reserve": "The discharge limit must not be above the emergency discharge limit."
     }
   },
   "entity": {
@@ -117,8 +123,17 @@
           },
           "quantiles_available": {
             "name": "P10/P90 available"
+          },
+          "empty_soc": {
+            "name": "Discharge limit"
+          },
+          "reserve_soc": {
+            "name": "Emergency discharge limit"
           }
         }
+      },
+      "usable_soc": {
+        "name": "Usable state of charge"
       },
       "input_status": {
         "name": "Inputs",
@@ -152,6 +167,9 @@
         "name": "Reserve buffer"
       },
       "battery_min_soc": {
+        "name": "Emergency discharge limit"
+      },
+      "battery_empty_soc": {
         "name": "Discharge limit"
       },
       "battery_capacity": {
@@ -205,6 +223,11 @@
     },
     "forecast": {
       "name": "{name} forecast"
+    }
+  },
+  "exceptions": {
+    "empty_above_reserve": {
+      "message": "The discharge limit must not be above the emergency discharge limit."
     }
   }
 }

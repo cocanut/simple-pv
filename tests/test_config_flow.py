@@ -19,6 +19,7 @@ BATTERY_GRID = {
     "battery_soc": "sensor.battery_soc",
     "battery_capacity": 10.24,
     "battery_min_soc": 10.0,
+    "battery_empty_soc": 0.0,
     "battery_charge_power": "sensor.battery_charge",
     "battery_discharge_power": "sensor.battery_discharge",
     "grid_import_power": "sensor.grid_import",
@@ -116,10 +117,18 @@ def test_capacity_with_two_decimals() -> None:
     assert capacity.config["step"] == 0.01  # type: ignore[attr-defined]
 
 
-def test_wizard_asks_for_discharge_limit() -> None:
-    """Test 4: the wizard asks for the discharge limit, 10 % by default."""
-    data = {k: v for k, v in BATTERY_GRID.items() if k != "battery_min_soc"}
-    assert BATTERY_GRID_SCHEMA(data)["battery_min_soc"] == 10.0
+def test_wizard_asks_for_both_discharge_limits() -> None:
+    """Test 4 (changed 10 Dec 2026): the wizard asks for the emergency
+    discharge limit and, right after it, the discharge limit; both 0 %."""
+    data = {
+        k: v
+        for k, v in BATTERY_GRID.items()
+        if k not in ("battery_min_soc", "battery_empty_soc")
+    }
+    checked = BATTERY_GRID_SCHEMA(data)
+    assert (checked["battery_min_soc"], checked["battery_empty_soc"]) == (0, 0)
+    keys = [str(k) for k in BATTERY_GRID_SCHEMA.schema]
+    assert keys.index("battery_empty_soc") == keys.index("battery_min_soc") + 1
 
 
 def test_forecast_fields_only_offer_forecast_integrations() -> None:

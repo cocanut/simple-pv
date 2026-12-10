@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0
+
+After the update: set **Discharge limit** on the device *SimplePV battery*
+(Growatt ARK: 10 %). The former "Discharge limit" is now called **Emergency
+discharge limit** and keeps its value.
+
+- New setting *Discharge limit*: what the BMS always keeps; at most the
+  emergency discharge limit (wizard, "Configure" and device page). Both
+  limits start at 0 % in the wizard
+- New sensor *Usable state of charge*: state of charge without the part
+  below the discharge limit
+- Card: area between discharge limit and emergency discharge limit (switch
+  and colour, default yellow) instead of the dashed line
+- Card: curves can refer to the real or to the usable state of charge
+- Card: title in Home Assistant's card header, default "Power forecast"
+  ("Strom Prognose"); the left axis has the battery colour
+- Card: HA colour names no longer turn into bright CSS colours when the theme
+  answers late (for example "lime")
+
 ## 0.5.1
 
 - Forecast: the same Solcast sensor can be chosen for P10, P50 and P90; the

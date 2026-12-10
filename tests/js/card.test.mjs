@@ -74,15 +74,17 @@ test("Days: a shorter forecast ends at its last point without errors", () => {
 const SOLCAST_AVAIL = () => L.availability(visible({}));
 const MEDIAN_AVAIL = () => L.availability(visible({}, FORECAST_SOLAR));
 const section = (schema, name) => schema.find((f) => f.name === name);
-const spec = (config, avail = SOLCAST_AVAIL(), colors = { battery: "#039be5", pv: "#ffa600" }) =>
-  plain(L.chartSeries(visible({}), config, avail, colors));
+const LIMITS = { empty: 10, reserve: 19 };
+const spec = (config, avail = SOLCAST_AVAIL(), colors = { battery: "#039be5", pv: "#ffa600" }, limits = LIMITS) =>
+  plain(L.chartSeries(visible({}), config, avail, colors, limits));
 const keys = (s) => s.series.map((x) => x.key);
 
 test("Test 1: editor order title, days, battery, photovoltaics; no entity picker", () => {
   const schema = L.editorSchema(SOLCAST_AVAIL());
   assert.deepEqual(fields(schema), ["title", "days", "battery_section", "pv_section"]);
   assert.deepEqual(fields(section(schema, "battery_section").schema), [
-    "show_battery", "battery_color", "show_p10", "show_p50", "show_p90", "show_limit", "y_min", "y_max",
+    "show_battery", "battery_color", "soc_basis", "show_p10", "show_p50", "show_p90", "show_reserve", "reserve_color",
+    "y_min", "y_max",
   ]);
   assert.deepEqual(fields(section(schema, "pv_section").schema), [
     "show_pv", "pv_color", "show_pv_p10", "show_pv_p50", "show_pv_p90",
@@ -92,20 +94,20 @@ test("Test 1: editor order title, days, battery, photovoltaics; no entity picker
   assert.deepEqual([days.selector.number.min, days.selector.number.max], [1, 7]);
 });
 
-test("Test 1: default title is 'Batterie' in German", () => {
+test("Test 1: default title is 'Strom Prognose' in German (changed for 0.6.0)", () => {
   const card = new Card();
   card.setConfig({});
   card._hass = { language: "de" };
-  assert.equal(card._config.title ?? card._text().title, "Batterie");
+  assert.equal(card._config.title ?? card._text().title, "Strom Prognose");
 });
 
-test("Test 2: a section's main switch hides all its curves (and the limit)", () => {
+test("Test 2: a section's main switch hides all its curves (and the reserve area)", () => {
   const noBattery = spec({ show_battery: false });
   assert.deepEqual(keys(noBattery), ["pv_p10", "pv_p50", "pv_p90"]);
-  assert.equal(noBattery.limit, false);
+  assert.equal(noBattery.reserve, null);
   const noPv = spec({ show_pv: false });
   assert.deepEqual(keys(noPv), ["p10", "p50", "p90"]);
-  assert.equal(noPv.limit, true);
+  assert.deepEqual(noPv.reserve.range, [10, 19]);
 });
 
 test("Test 3: one colour per section, also for its area", () => {
@@ -198,4 +200,58 @@ test("Fix 2 and 3: every curve is a thin solid line, P50 and PV included", () =>
     assert.equal(x.width, 1.5);
     assert.equal(x.dash, undefined);
   }
+});
+
+// Version 0.6.0 (agreed 10 Dec 2026)
+
+test("0.6 title: HA's card header, 'Strom Prognose' by default", () => {
+  assert.equal(L.TEXT.de.title, "Strom Prognose");
+  assert.equal(L.TEXT.en.title, "Power forecast");
+});
+
+test("0.6 colours: an HA colour name never becomes the bright CSS colour", () => {
+  // the theme does not answer (yet): HA's own value, not CSS "lime"
+  assert.equal(L.colorOf("lime", "#000"), "#cddc39");
+  assert.equal(L.colorOf("lime", "#000", () => undefined), "#cddc39");
+  assert.equal(L.colorOf("lime", "#000", () => "#abcdef"), "#abcdef");
+  for (const name of ["red", "green", "yellow", "deep-purple", "blue-grey", "primary"]) assert.ok(L.THEME_COLORS[name]);
+});
+
+test("0.6 reserve area: between discharge limit and emergency discharge limit, yellow, switchable", () => {
+  const s = spec({});
+  assert.deepEqual(s.reserve, { range: [10, 19], color: "#ffeb3b" });
+  assert.equal(spec({ reserve_color: "red" }).reserve.color, "#f44336");
+  assert.equal(spec({ show_reserve: false }).reserve, null);
+  // the old switch of the dashed line still hides it
+  assert.equal(spec({ show_limit: false }).reserve, null);
+  // equal limits (both 0 % after setup): no area
+  assert.equal(spec({}, SOLCAST_AVAIL(), undefined, { empty: 0, reserve: 0 }).reserve, null);
+  // the dashed line is gone
+  assert.equal(s.limit, undefined);
+});
+
+test("0.6 basis: curves on the real or on the usable state of charge", () => {
+  const real = spec({});
+  const usable = spec({ soc_basis: "usable" });
+  assert.equal(real.usable, false);
+  assert.equal(usable.usable, true);
+  const col = (s, key) => s.data[s.series.findIndex((x) => x.key === key) + 1];
+  col(real, "p50").forEach((v, i) => {
+    assert.ok(Math.abs(col(usable, "p50")[i] - Math.max(((v - 10) * 10) / 9, 0)) < 1e-9);
+  });
+  // PV stays in kW
+  assert.deepEqual(col(usable, "pv_p50"), col(real, "pv_p50"));
+  // the area moves to 0 .. 10 %
+  assert.deepEqual(usable.reserve.range, [0, 10]);
+  assert.equal(L.usableSoc(55, 10), 50);
+  assert.equal(L.usableSoc(5, 10), 0);
+  // in the editor, right after the colour
+  const battery = section(L.editorSchema(SOLCAST_AVAIL()), "battery_section").schema;
+  const basis = battery.find((f) => f.name === "soc_basis");
+  assert.deepEqual(plain(basis.selector.select.options.map((o) => o.value)), ["real", "usable"]);
+});
+
+test("0.6 axis: the left axis has the battery colour", () => {
+  assert.equal(spec({}).batteryColor, "#039be5");
+  assert.equal(spec({ battery_color: "lime" }).batteryColor, "#cddc39");
 });

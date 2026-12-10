@@ -19,6 +19,7 @@ from .const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_DISCHARGE_POWER,
+    CONF_BATTERY_EMPTY_SOC,
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_SOC,
     CONF_CONSUMPTION_POWER,
@@ -28,6 +29,7 @@ from .const import (
     CONF_GRID_EXPORT_POWER,
     CONF_GRID_IMPORT_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
+    DEFAULT_BATTERY_EMPTY_SOC,
     DEFAULT_BATTERY_MIN_SOC,
     DOMAIN,
     FORECAST_INTEGRATIONS,
@@ -62,6 +64,27 @@ def _forecast_sensor() -> selector.EntitySelector:
     )
 
 
+def _percent() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=50,
+            step=1,
+            unit_of_measurement="%",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _battery_errors(user_input: dict[str, Any]) -> dict[str, str]:
+    """Refuse a discharge limit above the emergency discharge limit."""
+    empty = user_input.get(CONF_BATTERY_EMPTY_SOC, DEFAULT_BATTERY_EMPTY_SOC)
+    reserve = user_input.get(CONF_BATTERY_MIN_SOC, DEFAULT_BATTERY_MIN_SOC)
+    if float(empty) > float(reserve):
+        return {CONF_BATTERY_EMPTY_SOC: "empty_above_reserve"}
+    return {}
+
+
 BATTERY_GRID_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_BATTERY_SOC): _sensor(SensorDeviceClass.BATTERY),
@@ -76,17 +99,10 @@ BATTERY_GRID_SCHEMA = vol.Schema(
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
+        vol.Required(CONF_BATTERY_MIN_SOC, default=DEFAULT_BATTERY_MIN_SOC): _percent(),
         vol.Required(
-            CONF_BATTERY_MIN_SOC, default=DEFAULT_BATTERY_MIN_SOC
-        ): selector.NumberSelector(
-            selector.NumberSelectorConfig(
-                min=0,
-                max=50,
-                step=1,
-                unit_of_measurement="%",
-                mode=selector.NumberSelectorMode.BOX,
-            )
-        ),
+            CONF_BATTERY_EMPTY_SOC, default=DEFAULT_BATTERY_EMPTY_SOC
+        ): _percent(),
         vol.Required(CONF_BATTERY_CHARGE_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_BATTERY_DISCHARGE_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_GRID_IMPORT_POWER): _sensor(SensorDeviceClass.POWER),
@@ -135,10 +151,19 @@ class SimplePvConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Ask for the battery and grid measurements."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_forecast()
-        return self.async_show_form(step_id="user", data_schema=BATTERY_GRID_SCHEMA)
+            errors = _battery_errors(user_input)
+            if not errors:
+                self._data.update(user_input)
+                return await self.async_step_forecast()
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                BATTERY_GRID_SCHEMA, user_input or {}
+            ),
+            errors=errors,
+        )
 
     async def async_step_forecast(
         self, user_input: dict[str, Any] | None = None
@@ -174,14 +199,18 @@ class SimplePvOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Battery and grid, prefilled with the current values."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-            self._data.update(user_input)
-            return await self.async_step_forecast()
+            errors = _battery_errors(user_input)
+            if not errors:
+                self._data.update(user_input)
+                return await self.async_step_forecast()
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
-                BATTERY_GRID_SCHEMA, self._current
+                BATTERY_GRID_SCHEMA, user_input or self._current
             ),
+            errors=errors,
         )
 
     async def async_step_forecast(

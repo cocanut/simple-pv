@@ -17,8 +17,9 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import Group
+from .const import Group, Setting
 from .coordinator import ForecastData, SimplePvConfigEntry
+from .core.forecast import usable_soc
 from .entity import SimplePvEntity
 
 
@@ -75,6 +76,7 @@ async def async_setup_entry(
         [
             *(ForecastSensor(coordinator, d) for d in SENSORS),
             SocForecastSensor(coordinator, "soc_forecast", Group.FORECAST),
+            UsableSocSensor(coordinator, "usable_soc", Group.BATTERY),
             InputStatusSensor(coordinator, "input_status", Group.FORECAST),
         ]
     )
@@ -133,7 +135,26 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
                 for p in data.curve
             ],
             "load_profile": {str(h): w for h, w in data.profile_w.items()},
+            # for the card: area between them, usable state of charge
+            "empty_soc": float(self.coordinator.settings[Setting.EMPTY_SOC]),
+            "reserve_soc": float(self.coordinator.settings[Setting.MIN_SOC]),
         }
+
+
+class UsableSocSensor(SimplePvEntity, SensorEntity):
+    """State of charge without the part below the discharge limit."""
+
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the usable state of charge."""
+        soc = self.coordinator.data.soc
+        if soc is None:
+            return None
+        return usable_soc(soc, float(self.coordinator.settings[Setting.EMPTY_SOC]))
 
 
 class InputStatusSensor(SimplePvEntity, SensorEntity):
