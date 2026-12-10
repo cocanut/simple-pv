@@ -35,8 +35,11 @@ the learned load profile. Appliances like dishwashers belong in it.
 > integration gives the best results. It provides a low (P10) and high (P90)
 > forecast in addition to the median, in 30-minute steps for 7 days. Select its
 > "forecast today" sensor; the other days and the P10/P90 values are found
-> automatically. Forecast.Solar and other integrations that feed the energy
-> dashboard work too, with the median only.
+> automatically. Any other Solcast sensor works as well: SimplePV reads the
+> 30-minute forecast from the sensors of the same Solcast entry. Forecast.Solar
+> and other integrations that feed the energy dashboard work too, with the
+> median only. The diagnostic sensor "Inputs" shows the hint `no_quantiles`
+> when the forecast has no P10/P90.
 
 You can select separate P10 and P90 sensors if another source provides them.
 Leave both empty with Solcast. The fields only list sensors of Solcast,
@@ -76,26 +79,37 @@ forecast is used for up to one hour.
 
 The integration brings its own dashboard card, no extra installation needed.
 Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
-All options are in the visual card editor; it only offers switches for the
-curves your forecast provides.
+All options are in the visual card editor: title, days, then a section for
+the battery and one for photovoltaics. Each section has a main switch, a
+colour for all its curves and a switch per curve; switches for P10 and P90
+only appear when the forecast provides them.
 
 ```yaml
 type: custom:simple-pv-forecast-card
-days: 2           # days ahead, 1 to 7 (never more than the forecast provides)
-title: Battery    # empty string hides the title
-show_p10: true    # cautious curve (only with P10, for example Solcast)
-show_p50: true    # expected curve
-show_p90: true    # optimistic curve (only with P90)
-show_band: true   # area between P10 and P90
-show_limit: true  # red dashed line at the discharge limit
-show_pv: true     # PV forecast (P50) in kW on the right axis
-y_min: 0          # y-axis minimum, 0 to 99 %
-y_max: 100        # y-axis maximum, 1 to 100 %
+title: Batterie     # default "Battery" / "Batterie"; empty string hides it
+days: 2             # days ahead, 1 to 7 (never more than the forecast)
+show_battery: true  # battery section: state of charge in %
+battery_color: [3, 155, 229]   # optional, default: theme colour
+show_p10: true
+show_p50: true
+show_p90: true
+show_limit: true    # red dashed line at the discharge limit
+y_min: 0            # 0 to 99 %
+y_max: 100          # 1 to 100 %
+show_pv: true       # PV section: PV forecast in kW
+pv_color: [255, 166, 0]        # optional, default: theme colour
+show_pv_p10: true
+show_pv_p50: true
+show_pv_p90: true
 ```
 
-All options are optional; the values above are the defaults. If `y_min` is
-not below `y_max`, the editor warns and the card shows 0 to 100 %. The older
-option `hours` still works; `days` wins if both are set.
+All options are optional; the values above are the defaults. Per section:
+one curve is drawn as a line; two curves as two lines with the area between
+them; three curves as three lines with the area between P10 and P90. The PV
+axis is on the right, or on the left when the battery section is off. If
+`y_min` is not below `y_max`, the editor warns and the card shows 0 to 100 %.
+The card takes the height it needs. The older option `hours` still works;
+`days` wins if both are set.
 
 Hover (or tap) for a tooltip with all values at that time. Drag across the
 chart to zoom in, double-click to zoom out again. The zoom stays while new

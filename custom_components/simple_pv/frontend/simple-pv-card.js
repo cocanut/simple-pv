@@ -4,53 +4,59 @@
 
 const TEXT = {
   en: {
-    title: "Battery forecast",
-    p10: "Cautious (P10)",
-    p50: "Expected (P50)",
-    p90: "Optimistic (P90)",
-    band: "Range P10 to P90",
-    pv: "PV forecast",
+    title: "Battery",
+    battery: "Battery",
+    photovoltaics: "Photovoltaics",
+    pv: "PV",
+    soc: "State of charge",
     noData: "No forecast yet",
+    nothing: "Nothing selected",
     notFound: "Entity not found",
     loadError: "Chart library could not be loaded",
     reserve: "Discharge limit",
-    zoomHint: "Drag to zoom, double-click to reset",
     days: "Days",
     titleField: "Title",
-    entityField: "Entity",
-    show_p10: "Curve P10 (cautious)",
-    show_p50: "Curve P50 (expected)",
-    show_p90: "Curve P90 (optimistic)",
-    show_band: "Range P10 to P90 as area",
+    show_battery: "Show battery",
+    battery_color: "Colour of the battery curves",
+    show_p10: "Forecast P10 (cautious)",
+    show_p50: "Forecast P50 (expected)",
+    show_p90: "Forecast P90 (optimistic)",
     show_limit: "Discharge limit",
-    show_pv: "PV forecast in kW (right axis)",
     y_min: "Y-axis minimum (%)",
     y_max: "Y-axis maximum (%)",
+    show_pv: "Show PV forecast",
+    pv_color: "Colour of the PV curves",
+    show_pv_p10: "Forecast P10 (cautious)",
+    show_pv_p50: "Forecast P50 (expected)",
+    show_pv_p90: "Forecast P90 (optimistic)",
     yError: "The minimum must be below the maximum. The card uses 0 to 100 % until then.",
   },
   de: {
-    title: "Batterieprognose",
-    p10: "Vorsichtig (P10)",
-    p50: "Erwartet (P50)",
-    p90: "Optimistisch (P90)",
-    band: "Spanne P10 bis P90",
-    pv: "PV-Prognose",
+    title: "Batterie",
+    battery: "Batterie",
+    photovoltaics: "Photovoltaik",
+    pv: "PV",
+    soc: "Ladezustand",
     noData: "Noch keine Prognose",
+    nothing: "Nichts ausgewählt",
     notFound: "Entität nicht gefunden",
     loadError: "Diagramm-Bibliothek konnte nicht geladen werden",
     reserve: "Entladegrenze",
-    zoomHint: "Ziehen zum Zoomen, Doppelklick zum Zurücksetzen",
     days: "Tage",
     titleField: "Titel",
-    entityField: "Entität",
-    show_p10: "Kurve P10 (vorsichtig)",
-    show_p50: "Kurve P50 (erwartet)",
-    show_p90: "Kurve P90 (optimistisch)",
-    show_band: "Spanne P10 bis P90 als Fläche",
+    show_battery: "Batterie anzeigen",
+    battery_color: "Farbe der Batterie-Kurven",
+    show_p10: "Prognose P10 (vorsichtig)",
+    show_p50: "Prognose P50 (erwartet)",
+    show_p90: "Prognose P90 (optimistisch)",
     show_limit: "Entladegrenze",
-    show_pv: "PV-Prognose in kW (rechte Achse)",
     y_min: "Y-Achse Minimum (%)",
     y_max: "Y-Achse Maximum (%)",
+    show_pv: "PV-Prognose anzeigen",
+    pv_color: "Farbe der PV-Kurven",
+    show_pv_p10: "Prognose P10 (vorsichtig)",
+    show_pv_p50: "Prognose P50 (erwartet)",
+    show_pv_p90: "Prognose P90 (optimistisch)",
     yError: "Das Minimum muss kleiner als das Maximum sein. Bis dahin zeigt die Karte 0 bis 100 %.",
   },
 };
@@ -61,19 +67,29 @@ const HEIGHT = 240;
 const UPLOT_JS = "/simple_pv/vendor/uPlot.iife.min.js";
 const UPLOT_CSS = "/simple_pv/vendor/uPlot.min.css";
 
-// Settings and their defaults (agreed 10 Dec 2026)
+// Settings and their defaults (agreed 10 Dec 2026). Colours empty = theme.
 const DEFAULTS = {
+  show_battery: true,
+  battery_color: null,
   show_p10: true,
   show_p50: true,
   show_p90: true,
-  show_band: true,
   show_limit: true,
-  show_pv: true,
   y_min: 0,
   y_max: 100,
+  show_pv: true,
+  pv_color: null,
+  show_pv_p10: true,
+  show_pv_p50: true,
+  show_pv_p90: true,
 };
 
-const CURVES = ["p10", "p50", "p90"];
+const QUANTILES = ["p10", "p50", "p90"];
+// Battery curves: keys "p10".."p90" (%); PV curves: "pv_p10".."pv_p90" (kW)
+const SECTIONS = {
+  battery: { master: "show_battery", color: "battery_color", key: (q) => q, toggle: (q) => `show_${q}`, scale: "%" },
+  pv: { master: "show_pv", color: "pv_color", key: (q) => `pv_${q}`, toggle: (q) => `show_pv_${q}`, scale: "kW" },
+};
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -84,6 +100,12 @@ function alpha(color, a) {
   if (/^#[0-9a-f]{6}$/i.test(color)) return color + Math.round(a * 255).toString(16).padStart(2, "0");
   const rgb = color.match(/^rgba?\(([^,]+),([^,]+),([^,)]+)/);
   return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${a})` : color;
+}
+
+// Colour from the editor ([r, g, b]) or YAML (string), else the fallback
+function colorOf(value, fallback) {
+  if (Array.isArray(value) && value.length === 3) return `rgb(${value.join(", ")})`;
+  return typeof value === "string" && value ? value : fallback;
 }
 
 function textFor(language) {
@@ -125,54 +147,94 @@ function visiblePoints(forecast, config, now = Date.now()) {
   return (forecast || []).map((p) => ({ ...p, ts: Date.parse(p.time) })).filter((p) => p.ts <= end);
 }
 
-// Which curves the forecast provides
+// Which curves the forecast provides, per section
 function availability(points) {
   const has = (key) => points.length > 0 && points.every((p) => typeof p[key] === "number");
-  const avail = { p10: has("p10"), p50: has("p50"), p90: has("p90"), pv: has("pv_p50") };
-  avail.band = avail.p10 && avail.p90;
+  const avail = {};
+  for (const [name, section] of Object.entries(SECTIONS)) {
+    avail[name] = Object.fromEntries(QUANTILES.map((q) => [q, has(section.key(q))]));
+  }
   return avail;
 }
 
-// Visual editor fields; switches only for what the forecast provides
-function editorSchema(avail) {
+// Visual editor: title, days, then one section each for battery and PV with
+// a main switch, a colour and switches only for the curves that exist
+function editorSchema(avail, t = TEXT.en) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
+  const color = (name) => ({ name, selector: { color_rgb: {} } });
   const percent = (name, min, max) => ({
     name,
     selector: { number: { min, max, step: 1, mode: "box", unit_of_measurement: "%" } },
   });
+  const curves = (section) => QUANTILES.filter((q) => avail[section][q]).map((q) => toggle(SECTIONS[section].toggle(q)));
   return [
-    { name: "days", selector: { number: { min: 1, max: MAX_DAYS, step: 1, mode: "slider" } } },
     { name: "title", selector: { text: {} } },
-    { name: "entity", selector: { entity: { filter: { integration: "simple_pv", domain: "sensor" } } } },
-    ...CURVES.filter((q) => avail[q]).map((q) => toggle(`show_${q}`)),
-    ...(avail.band ? [toggle("show_band")] : []),
-    toggle("show_limit"),
-    ...(avail.pv ? [toggle("show_pv")] : []),
-    percent("y_min", 0, 99),
-    percent("y_max", 1, 100),
+    { name: "days", selector: { number: { min: 1, max: MAX_DAYS, step: 1, mode: "slider" } } },
+    {
+      name: "battery_section",
+      type: "expandable",
+      flatten: true,
+      expanded: true,
+      title: t.battery,
+      schema: [
+        toggle("show_battery"),
+        color("battery_color"),
+        ...curves("battery"),
+        toggle("show_limit"),
+        percent("y_min", 0, 99),
+        percent("y_max", 1, 100),
+      ],
+    },
+    {
+      name: "pv_section",
+      type: "expandable",
+      flatten: true,
+      expanded: true,
+      title: t.photovoltaics,
+      schema: [toggle("show_pv"), color("pv_color"), ...curves("pv")],
+    },
   ];
 }
 
-// Data columns and series for uPlot. Lines of curves switched off are not
-// drawn; P10 and P90 stay as invisible series if only the area is shown.
-function chartSeries(points, config, avail) {
+// Curves of one section that are switched on and available, low to high
+function enabledCurves(cfg, avail, section) {
+  const s = SECTIONS[section];
+  if (!cfg[s.master]) return [];
+  return QUANTILES.filter((q) => avail[section][q] && cfg[s.toggle(q)]);
+}
+
+// Area between curves: none for one curve, between both for two, P10 to P90
+// for three (agreed 10 Dec 2026)
+function bandFor(curves) {
+  if (curves.length < 2) return null;
+  return [curves[curves.length - 1], curves[0]];
+}
+
+// Data columns, series and areas for uPlot
+function chartSeries(points, config, avail, colors = {}) {
   const cfg = normalizeConfig(config);
   const series = [];
-  const band = avail.band && cfg.show_band;
-  for (const q of CURVES) {
-    if (!avail[q]) continue;
-    const line = cfg[`show_${q}`];
-    if (line || (band && q !== "p50")) series.push({ key: q, scale: "%", line });
+  const bands = [];
+  for (const section of Object.keys(SECTIONS)) {
+    const s = SECTIONS[section];
+    const curves = enabledCurves(cfg, avail, section);
+    const color = colorOf(cfg[s.color], colors[section]);
+    for (const q of curves) series.push({ key: s.key(q), section, quantile: q, scale: s.scale, color });
+    const band = bandFor(curves);
+    if (band) bands.push({ section, keys: band.map(s.key), color });
   }
-  if (avail.pv && cfg.show_pv) series.push({ key: "pv_p50", scale: "kW", line: true });
   const data = [points.map((p) => p.ts / 1000), ...series.map((s) => points.map((p) => p[s.key]))];
   const index = (key) => series.findIndex((s) => s.key === key) + 1;
+  const battery = series.some((s) => s.section === "battery");
   return {
     data,
     series,
-    band: band ? [index("p90"), index("p10")] : null,
+    bands: bands.map((b) => ({ ...b, series: b.keys.map(index) })),
     yRange: [cfg.y_min, cfg.y_max],
-    limit: cfg.show_limit,
+    limit: battery && cfg.show_limit,
+    battery,
+    pv: series.some((s) => s.section === "pv"),
+    pvSide: battery ? "right" : "left",
   };
 }
 
@@ -232,11 +294,13 @@ class SimplePvForecastCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 5;
+    return 6;
   }
 
+  // No fixed rows: the card takes the height it needs, so the card below
+  // does not overlap it (agreed 10 Dec 2026)
   getGridOptions() {
-    return { columns: 12, min_columns: 6, rows: 5, min_rows: 4 };
+    return { columns: 12, min_columns: 6 };
   }
 
   static getStubConfig(hass) {
@@ -277,14 +341,13 @@ class SimplePvForecastCard extends HTMLElement {
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
         .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
         .legend .area::before { height: 8px; border: none; background: var(--c); opacity: 0.25; }
-        .hint { padding: 2px 16px 0; color: var(--secondary-text-color); font-size: 11px; opacity: 0.8; }
         .tooltip { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 6px 8px; border-radius: 6px;
           background: var(--card-background-color, #fff); color: var(--primary-text-color); font-size: 12px; line-height: 1.5;
           box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); white-space: nowrap; }
         .tooltip b { font-weight: 500; }
         .u-select { background: var(--primary-color, #03a9f4); opacity: 0.15; }
       </style>
-      <ha-card><div class="header"></div><div class="chart"></div><div class="legend"></div><div class="hint"></div></ha-card>`;
+      <ha-card><div class="header"></div><div class="chart"></div><div class="legend"></div></ha-card>`;
   }
 
   async _render() {
@@ -295,12 +358,10 @@ class SimplePvForecastCard extends HTMLElement {
     root.querySelector(".header").innerHTML = title ? `<h1 class="card-header">${esc(title)}</h1>` : "";
     const chartEl = root.querySelector(".chart");
     const legendEl = root.querySelector(".legend");
-    const hintEl = root.querySelector(".hint");
     const message = (text) => {
       this._destroyChart();
       chartEl.innerHTML = `<div class="msg">${esc(text)}</div>`;
       legendEl.innerHTML = "";
-      hintEl.textContent = "";
     };
     if (!this._state) return message(t.notFound);
     const points = visiblePoints(this._state.attributes.forecast, this._config);
@@ -311,12 +372,12 @@ class SimplePvForecastCard extends HTMLElement {
     } catch {
       return message(t.loadError);
     }
-    const avail = availability(points);
-    const spec = chartSeries(points, this._config, avail);
-    legendEl.innerHTML = this._legend(spec, t);
-    hintEl.textContent = t.zoomHint;
+    const c = this._colors();
+    const spec = chartSeries(points, this._config, availability(points), { battery: c.battery, pv: c.pv });
+    if (!spec.series.length) return message(t.nothing);
+    legendEl.innerHTML = this._legend(spec, t, c);
 
-    const shape = JSON.stringify([spec.series, spec.band, spec.yRange, spec.limit, this._hass.language]);
+    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.limit, this._hass.language]);
     if (this._chart && shape === this._shape) {
       // Same series: keep the zoom while the user looks at a part
       this._chart.setData(spec.data, !this._zoomed);
@@ -326,7 +387,7 @@ class SimplePvForecastCard extends HTMLElement {
     this._destroyChart();
     chartEl.innerHTML = "";
     this._shape = shape;
-    this._chart = new uPlot(this._options(spec, t), spec.data, chartEl);
+    this._chart = new uPlot(this._options(spec, t, c), spec.data, chartEl);
     this._observeSize(chartEl);
   }
 
@@ -334,7 +395,7 @@ class SimplePvForecastCard extends HTMLElement {
     const css = getComputedStyle(this);
     const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
     return {
-      soc: v("--info-color", "#039be5"),
+      battery: v("--info-color", "#039be5"),
       pv: v("--warning-color", "#ffa600"),
       limit: v("--error-color", "#db4437"),
       text: v("--secondary-text-color", "#727272"),
@@ -342,48 +403,45 @@ class SimplePvForecastCard extends HTMLElement {
     };
   }
 
-  _legend(spec, t) {
-    const c = this._colors();
+  // One entry per section (its curves listed), plus the discharge limit
+  _legend(spec, t, c) {
     const items = [];
-    for (const s of spec.series) {
-      if (!s.line) continue;
-      const pv = s.key === "pv_p50";
-      const width = s.key === "p50" ? "2.5px" : pv ? "2px" : "1.5px";
-      const label = pv ? `${t.pv} (kW)` : t[s.key];
-      items.push(`<span style="--c:${pv ? c.pv : c.soc};--w:${width};--s:${pv ? "dashed" : "solid"}">${esc(label)}</span>`);
+    for (const [section, label, unit] of [
+      ["battery", t.soc, "%"],
+      ["pv", t.pv, "kW"],
+    ]) {
+      const curves = spec.series.filter((s) => s.section === section);
+      if (!curves.length) continue;
+      const names = curves.map((s) => s.quantile.toUpperCase()).join(" · ");
+      const dashed = section === "pv" ? "dashed" : "solid";
+      items.push(`<span style="--c:${curves[0].color};--w:2px;--s:${dashed}">${esc(`${label} ${names} (${unit})`)}</span>`);
     }
-    if (spec.band) items.push(`<span class="area" style="--c:${c.soc}">${esc(t.band)}</span>`);
     if (spec.limit && this._limit !== undefined && !Number.isNaN(this._limit)) {
       items.push(`<span style="--c:${c.limit};--w:1px;--s:dashed">${esc(t.reserve)}</span>`);
     }
     return items.join("");
   }
 
-  _options(spec, t) {
-    const c = this._colors();
+  _options(spec, t, c) {
     const lang = this._hass?.locale?.language || this._hass?.language || "en";
     const fmtDay = new Intl.DateTimeFormat(lang, { weekday: "short" });
     const fmtTime = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
     const fmtFull = new Intl.DateTimeFormat(lang, { weekday: "short", hour: "2-digit", minute: "2-digit" });
     const number = new Intl.NumberFormat(lang, { maximumFractionDigits: 1 });
-    const hasPv = spec.series.some((s) => s.key === "pv_p50");
     const width = Math.max(this.shadowRoot.querySelector(".chart").clientWidth - 16, 200);
 
     const series = [
       { value: (u, v) => (v == null ? "" : fmtFull.format(new Date(v * 1000))) },
-      ...spec.series.map((s) => {
-        const pv = s.key === "pv_p50";
-        return {
-          label: pv ? t.pv : t[s.key],
-          scale: s.scale,
-          stroke: s.line ? (pv ? c.pv : c.soc) : "transparent",
-          width: s.line ? (s.key === "p50" ? 2.5 : pv ? 2 : 1.5) : 0,
-          dash: pv ? [6, 4] : undefined,
-          points: { show: false },
-          spanGaps: true,
-          fill: pv ? alpha(c.pv, 0.12) : undefined,
-        };
-      }),
+      ...spec.series.map((s) => ({
+        label: `${s.section === "pv" ? t.pv : t.soc} ${s.quantile.toUpperCase()}`,
+        scale: s.scale,
+        stroke: s.color,
+        // the middle curve is the strongest line
+        width: s.quantile === "p50" ? 2.5 : 1.5,
+        dash: s.section === "pv" ? [6, 4] : undefined,
+        points: { show: false },
+        spanGaps: true,
+      })),
     ];
 
     const axes = [
@@ -397,7 +455,9 @@ class SimplePvForecastCard extends HTMLElement {
             return d.getHours() === 0 && d.getMinutes() === 0 ? fmtDay.format(d) : fmtTime.format(d);
           }),
       },
-      {
+    ];
+    if (spec.battery) {
+      axes.push({
         scale: "%",
         stroke: c.text,
         grid: { stroke: c.grid, width: 1 },
@@ -405,14 +465,15 @@ class SimplePvForecastCard extends HTMLElement {
         splits: () => percentSplits(spec.yRange[0], spec.yRange[1]),
         values: (u, splits) => splits.map((v) => `${v} %`),
         size: 48,
-      },
-    ];
-    if (hasPv) {
+      });
+    }
+    if (spec.pv) {
+      const pvColor = spec.series.find((s) => s.section === "pv").color;
       axes.push({
         scale: "kW",
-        side: 1,
-        stroke: c.pv,
-        grid: { show: false },
+        side: spec.pvSide === "right" ? 1 : 3,
+        stroke: pvColor,
+        grid: { show: !spec.battery, stroke: c.grid, width: 1 },
         ticks: { stroke: c.grid },
         values: (u, splits) => splits.map((v) => `${number.format(v)} kW`),
         size: 56,
@@ -432,7 +493,7 @@ class SimplePvForecastCard extends HTMLElement {
         kW: { range: (u, min, max) => [0, Math.max(1, Math.ceil((max || 0) * 1.1))] },
       },
       series,
-      bands: spec.band ? [{ series: spec.band, fill: alpha(c.soc, 0.18) }] : [],
+      bands: spec.bands.map((b) => ({ series: b.series, fill: alpha(b.color, b.section === "pv" ? 0.14 : 0.18) })),
       axes,
       hooks: {
         draw: [(u) => card._drawExtras(u, spec, c)],
@@ -496,9 +557,9 @@ class SimplePvForecastCard extends HTMLElement {
     const rows = [`<b>${esc(fmtFull.format(new Date(u.data[0][idx] * 1000)))}</b>`];
     spec.series.forEach((s, i) => {
       const value = u.data[i + 1][idx];
-      if (value == null || (!s.line && !spec.band)) return;
-      const pv = s.key === "pv_p50";
-      const label = pv ? t.pv : t[s.key];
+      if (value == null) return;
+      const pv = s.section === "pv";
+      const label = `${pv ? t.pv : t.soc} ${s.quantile.toUpperCase()}`;
       rows.push(`${esc(label)}: ${esc(number.format(value))} ${pv ? "kW" : "%"}`);
     });
     tip.innerHTML = rows.join("<br>");
@@ -561,9 +622,9 @@ class SimplePvForecastCardEditor extends HTMLElement {
     const forecast = this._hass.states[entityId]?.attributes?.forecast || [];
     this._form.hass = this._hass;
     this._form.data = { days: DEFAULT_DAYS, ...DEFAULTS, ...this._config };
-    this._form.schema = editorSchema(availability(forecast));
+    this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
-      ({ days: t.days, title: t.titleField, entity: t.entityField })[field.name] ?? t[field.name] ?? field.name;
+      ({ days: t.days, title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
     const error = validateConfig(this._config);
     this._error.textContent = error ? t[error] : "";
     this._error.style.display = error ? "" : "none";
@@ -579,6 +640,9 @@ SimplePvForecastCard.logic = {
   availability,
   editorSchema,
   chartSeries,
+  enabledCurves,
+  bandFor,
+  colorOf,
   alpha,
   percentSplits,
 };

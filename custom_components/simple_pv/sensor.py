@@ -154,5 +154,6 @@ class InputStatusSensor(SimplePvEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the problem per entity."""
-        return {"problems": dict(self.coordinator.data.problems)}
+        """Return the problem and the hint per entity."""
+        data = self.coordinator.data
+        return {"problems": dict(data.problems), "hints": dict(data.hints)}
