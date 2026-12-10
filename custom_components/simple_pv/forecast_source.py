@@ -133,9 +133,14 @@ def merge_quantiles(
     low: list[ForecastSlot] | None = None,
     high: list[ForecastSlot] | None = None,
 ) -> list[ForecastSlot]:
-    """Add separately configured P10/P90 forecasts to the median slots."""
-    low_by_start = {s.start: s.p50 for s in low or []}
-    high_by_start = {s.start: s.p50 for s in high or []}
+    """Add separately configured P10/P90 forecasts to the median slots.
+
+    A P10 source that carries its own quantiles (Solcast: the same sensor can be
+    chosen for P10, P50 and P90) gives its P10 values, else its median. Likewise
+    for P90.
+    """
+    low_by_start = {s.start: s.p10 if s.p10 is not None else s.p50 for s in low or []}
+    high_by_start = {s.start: s.p90 if s.p90 is not None else s.p50 for s in high or []}
     return [
         ForecastSlot(
             start=s.start,

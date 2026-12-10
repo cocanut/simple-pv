@@ -102,10 +102,13 @@ function alpha(color, a) {
   return rgb ? `rgba(${rgb[1]},${rgb[2]},${rgb[3]},${a})` : color;
 }
 
-// Colour from the editor ([r, g, b]) or YAML (string), else the fallback
-function colorOf(value, fallback) {
+// Colour from the editor (a theme colour name such as "green"), YAML (any CSS
+// colour) or older versions ([r, g, b]), else the fallback. `resolve` turns a
+// theme colour name into a CSS colour the canvas can draw.
+function colorOf(value, fallback, resolve) {
   if (Array.isArray(value) && value.length === 3) return `rgb(${value.join(", ")})`;
-  return typeof value === "string" && value ? value : fallback;
+  if (typeof value !== "string" || !value) return fallback;
+  return resolve?.(value) || value;
 }
 
 function textFor(language) {
@@ -161,7 +164,8 @@ function availability(points) {
 // a main switch, a colour and switches only for the curves that exist
 function editorSchema(avail, t = TEXT.en) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
-  const color = (name) => ({ name, selector: { color_rgb: {} } });
+  // HA's own colour list (as in the tile card): works with mouse and touch
+  const color = (name) => ({ name, selector: { ui_color: {} } });
   const percent = (name, min, max) => ({
     name,
     selector: { number: { min, max, step: 1, mode: "box", unit_of_measurement: "%" } },
@@ -196,6 +200,9 @@ function editorSchema(avail, t = TEXT.en) {
   ];
 }
 
+// All curves are thin solid lines (agreed 10 Dec 2026)
+const LINE_WIDTH = 1.5;
+
 // Curves of one section that are switched on and available, low to high
 function enabledCurves(cfg, avail, section) {
   const s = SECTIONS[section];
@@ -218,8 +225,10 @@ function chartSeries(points, config, avail, colors = {}) {
   for (const section of Object.keys(SECTIONS)) {
     const s = SECTIONS[section];
     const curves = enabledCurves(cfg, avail, section);
-    const color = colorOf(cfg[s.color], colors[section]);
-    for (const q of curves) series.push({ key: s.key(q), section, quantile: q, scale: s.scale, color });
+    const color = colorOf(cfg[s.color], colors[section], colors.resolve);
+    for (const q of curves) {
+      series.push({ key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH });
+    }
     const band = bandFor(curves);
     if (band) bands.push({ section, keys: band.map(s.key), color });
   }
@@ -373,7 +382,11 @@ class SimplePvForecastCard extends HTMLElement {
       return message(t.loadError);
     }
     const c = this._colors();
-    const spec = chartSeries(points, this._config, availability(points), { battery: c.battery, pv: c.pv });
+    const spec = chartSeries(points, this._config, availability(points), {
+      battery: c.battery,
+      pv: c.pv,
+      resolve: c.resolve,
+    });
     if (!spec.series.length) return message(t.nothing);
     legendEl.innerHTML = this._legend(spec, t, c);
 
@@ -400,6 +413,8 @@ class SimplePvForecastCard extends HTMLElement {
       limit: v("--error-color", "#db4437"),
       text: v("--secondary-text-color", "#727272"),
       grid: v("--divider-color", "rgba(0,0,0,0.12)"),
+      // theme colour names from the editor, e.g. "green" -> --green-color
+      resolve: (name) => (/^[a-z][a-z-]*$/.test(name) ? v(`--${name}-color`, undefined) : undefined),
     };
   }
 
@@ -413,8 +428,7 @@ class SimplePvForecastCard extends HTMLElement {
       const curves = spec.series.filter((s) => s.section === section);
       if (!curves.length) continue;
       const names = curves.map((s) => s.quantile.toUpperCase()).join(" · ");
-      const dashed = section === "pv" ? "dashed" : "solid";
-      items.push(`<span style="--c:${curves[0].color};--w:2px;--s:${dashed}">${esc(`${label} ${names} (${unit})`)}</span>`);
+      items.push(`<span style="--c:${curves[0].color};--w:${LINE_WIDTH}px;--s:solid">${esc(`${label} ${names} (${unit})`)}</span>`);
     }
     if (spec.limit && this._limit !== undefined && !Number.isNaN(this._limit)) {
       items.push(`<span style="--c:${c.limit};--w:1px;--s:dashed">${esc(t.reserve)}</span>`);
@@ -436,9 +450,7 @@ class SimplePvForecastCard extends HTMLElement {
         label: `${s.section === "pv" ? t.pv : t.soc} ${s.quantile.toUpperCase()}`,
         scale: s.scale,
         stroke: s.color,
-        // the middle curve is the strongest line
-        width: s.quantile === "p50" ? 2.5 : 1.5,
-        dash: s.section === "pv" ? [6, 4] : undefined,
+        width: s.width,
         points: { show: false },
         spanGaps: true,
       })),

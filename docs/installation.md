@@ -81,15 +81,16 @@ The integration brings its own dashboard card, no extra installation needed.
 Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
 All options are in the visual card editor: title, days, then a section for
 the battery and one for photovoltaics. Each section has a main switch, a
-colour for all its curves and a switch per curve; switches for P10 and P90
-only appear when the forecast provides them.
+colour for all its curves (Home Assistant's colour list) and a switch per
+curve; switches for P10 and P90 only appear when the forecast provides them.
+All curves are thin solid lines.
 
 ```yaml
 type: custom:simple-pv-forecast-card
 title: Batterie     # default "Battery" / "Batterie"; empty string hides it
 days: 2             # days ahead, 1 to 7 (never more than the forecast)
 show_battery: true  # battery section: state of charge in %
-battery_color: [3, 155, 229]   # optional, default: theme colour
+battery_color: blue  # optional: HA colour name or any CSS colour, default: theme
 show_p10: true
 show_p50: true
 show_p90: true
@@ -97,7 +98,7 @@ show_limit: true    # red dashed line at the discharge limit
 y_min: 0            # 0 to 99 %
 y_max: 100          # 1 to 100 %
 show_pv: true       # PV section: PV forecast in kW
-pv_color: [255, 166, 0]        # optional, default: theme colour
+pv_color: amber      # optional: HA colour name or any CSS colour, default: theme
 show_pv_p10: true
 show_pv_p50: true
 show_pv_p90: true

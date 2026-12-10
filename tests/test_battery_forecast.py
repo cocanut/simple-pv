@@ -374,3 +374,27 @@ async def test_status_names_a_forecast_without_quantiles(hass: HomeAssistant) ->
     assert status is not None
     assert status.state == "ok"
     assert status.attributes["hints"] == {"sensor.solcast_today": "no_quantiles"}
+
+
+@pytest.mark.usefixtures("setup")
+async def test_same_solcast_sensor_for_p10_p50_p90_keeps_the_quantiles(
+    hass: HomeAssistant,
+) -> None:
+    """Bugfix 0.5.1 (10 Dec 2026): with the same Solcast sensor chosen for P10,
+    P50 and P90, the PV curves P10/P50/P90 must stay different. A P10 source
+    gives its own P10 values (pv_estimate10), a P90 source its P90 values."""
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            "forecast_p10": "sensor.solcast_today",
+            "forecast_p90": "sensor.solcast_today",
+        },
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    state = hass.states.get(FORECAST)
+    assert state is not None
+    first = state.attributes["forecast"][0]
+    assert (first["pv_p10"], first["pv_p50"], first["pv_p90"]) == (2, 3, 4)
