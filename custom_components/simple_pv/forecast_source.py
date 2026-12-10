@@ -93,20 +93,22 @@ async def async_read_forecast(
     registry = er.async_get(hass)
     entry = registry.async_get(entity_id)
 
-    if state is not None and isinstance(state.attributes.get(DETAILED), list):
-        entity_ids = [entity_id]
-        if entry is not None and entry.config_entry_id is not None:
-            entity_ids = [
-                e.entity_id
-                for e in er.async_entries_for_config_entry(
-                    registry, entry.config_entry_id
-                )
-            ]
-        entries: list[Mapping[str, Any]] = []
-        for eid in entity_ids:
-            other = hass.states.get(eid)
-            if other is not None and isinstance(other.attributes.get(DETAILED), list):
-                entries.extend(other.attributes[DETAILED])
+    # The 30-minute curve (Solcast "detailedForecast"): from the chosen sensor
+    # and every other sensor of the same integration entry. So any sensor of
+    # that integration works, even one that only holds daily sums.
+    entity_ids = [entity_id]
+    if entry is not None and entry.config_entry_id is not None:
+        entity_ids += [
+            e.entity_id
+            for e in er.async_entries_for_config_entry(registry, entry.config_entry_id)
+            if e.entity_id != entity_id
+        ]
+    entries: list[Mapping[str, Any]] = []
+    for eid in entity_ids:
+        other = hass.states.get(eid)
+        if other is not None and isinstance(other.attributes.get(DETAILED), list):
+            entries.extend(other.attributes[DETAILED])
+    if entries or (state is not None and DETAILED in state.attributes):
         return slots_from_detailed(entries)
 
     if entry is None or entry.config_entry_id is None:

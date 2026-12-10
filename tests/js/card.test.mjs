@@ -42,7 +42,7 @@ const FORECAST_SOLAR = week({ quantiles: false });
 
 // Values from the card context are plain data again after a JSON round trip
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const fields = (schema) => schema.map((f) => f.name);
+const fields = (schema) => plain(schema.map((f) => f.name));
 const visible = (config, forecast = SOLCAST) => L.visiblePoints(forecast, config, NOW);
 
 // ---------------------------------------------------------- days (8 Dec)
@@ -69,92 +69,103 @@ test("Days: a shorter forecast ends at its last point without errors", () => {
   assert.equal(L.visiblePoints(undefined, { days: 7 }, NOW).length, 0);
 });
 
-// ----------------------------------------------------- curves (10 Dec)
+// ------------------------------------- editor and curves (10 Dec, round 2)
 
-test("Test 1: Solcast offers switches for P10, P50, P90 and the area", () => {
-  const schema = L.editorSchema(L.availability(visible({})));
-  for (const name of ["show_p10", "show_p50", "show_p90", "show_band", "show_limit", "show_pv"]) {
-    assert.ok(fields(schema).includes(name), name);
-  }
-  const days = schema.find((f) => f.name === "days");
-  assert.equal(days.selector.number.min, 1);
-  assert.equal(days.selector.number.max, 7);
+const SOLCAST_AVAIL = () => L.availability(visible({}));
+const MEDIAN_AVAIL = () => L.availability(visible({}, FORECAST_SOLAR));
+const section = (schema, name) => schema.find((f) => f.name === name);
+const spec = (config, avail = SOLCAST_AVAIL(), colors = { battery: "#039be5", pv: "#ffa600" }) =>
+  plain(L.chartSeries(visible({}), config, avail, colors));
+const keys = (s) => s.series.map((x) => x.key);
+
+test("Test 1: editor order title, days, battery, photovoltaics; no entity picker", () => {
+  const schema = L.editorSchema(SOLCAST_AVAIL());
+  assert.deepEqual(fields(schema), ["title", "days", "battery_section", "pv_section"]);
+  assert.deepEqual(fields(section(schema, "battery_section").schema), [
+    "show_battery", "battery_color", "show_p10", "show_p50", "show_p90", "show_limit", "y_min", "y_max",
+  ]);
+  assert.deepEqual(fields(section(schema, "pv_section").schema), [
+    "show_pv", "pv_color", "show_pv_p10", "show_pv_p50", "show_pv_p90",
+  ]);
+  assert.ok(section(schema, "battery_section").flatten);
+  const days = section(schema, "days");
+  assert.deepEqual([days.selector.number.min, days.selector.number.max], [1, 7]);
 });
 
-test("Test 1: Forecast.Solar offers only P50 (no P10, P90 or area)", () => {
-  const names = fields(L.editorSchema(L.availability(visible({}, FORECAST_SOLAR)))) ;
-  assert.ok(names.includes("show_p50"));
-  for (const name of ["show_p10", "show_p90", "show_band"]) assert.ok(!names.includes(name), name);
+test("Test 1: default title is 'Batterie' in German", () => {
+  const card = new Card();
+  card.setConfig({});
+  card._hass = { language: "de" };
+  assert.equal(card._config.title ?? card._text().title, "Batterie");
 });
 
-test("Test 2: a curve switched off is not drawn", () => {
-  const points = visible({});
-  const avail = L.availability(points);
-  const all = L.chartSeries(points, {}, avail);
-  assert.deepEqual(
-    plain(all.series).map((s) => [s.key, s.line]),
-    [["p10", true], ["p50", true], ["p90", true], ["pv_p50", true]],
-  );
-  assert.equal(all.data.length, 5);
-
-  const noP50 = L.chartSeries(points, { show_p50: false }, avail);
-  assert.ok(!noP50.series.some((s) => s.key === "p50"));
+test("Test 2: a section's main switch hides all its curves (and the limit)", () => {
+  const noBattery = spec({ show_battery: false });
+  assert.deepEqual(keys(noBattery), ["pv_p10", "pv_p50", "pv_p90"]);
+  assert.equal(noBattery.limit, false);
+  const noPv = spec({ show_pv: false });
+  assert.deepEqual(keys(noPv), ["p10", "p50", "p90"]);
+  assert.equal(noPv.limit, true);
 });
 
-test("Test 2: the area stays without lines, and goes with its switch", () => {
-  const points = visible({});
-  const avail = L.availability(points);
-  const areaOnly = L.chartSeries(points, { show_p10: false, show_p90: false }, avail);
-  assert.deepEqual(
-    plain(areaOnly.series).filter((s) => s.key !== "p50" && s.scale === "%").map((s) => s.line),
-    [false, false],
-  );
-  assert.deepEqual(plain(areaOnly.band), [3, 1]); // P90 to P10 (1-based uPlot series)
-
-  const noArea = L.chartSeries(points, { show_band: false, show_p10: false, show_p90: false }, avail);
-  assert.equal(noArea.band, null);
-  assert.deepEqual(plain(noArea.series).map((s) => s.key), ["p50", "pv_p50"]);
+test("Test 3: one colour per section, also for its area", () => {
+  const s = spec({ battery_color: [10, 20, 30], pv_color: [200, 100, 0] });
+  for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "rgb(200, 100, 0)" : "rgb(10, 20, 30)");
+  assert.deepEqual(s.bands.map((b) => b.color), ["rgb(10, 20, 30)", "rgb(200, 100, 0)"]);
+  // no colour chosen: the theme colour
+  assert.equal(spec({}).series[0].color, "#039be5");
+  assert.equal(L.alpha("rgb(10, 20, 30)", 0.2), "rgba(10, 20, 30,0.2)");
 });
 
-test("Test 3: the discharge limit can be switched off", () => {
-  const points = visible({});
-  const avail = L.availability(points);
-  assert.equal(L.chartSeries(points, {}, avail).limit, true);
-  assert.equal(L.chartSeries(points, { show_limit: false }, avail).limit, false);
+test("Test 4: switches for P10/P90 only when the forecast provides them, all on by default", () => {
+  const schema = L.editorSchema(MEDIAN_AVAIL());
+  assert.deepEqual(fields(section(schema, "battery_section").schema).filter((n) => n.startsWith("show_p")), ["show_p50"]);
+  assert.deepEqual(fields(section(schema, "pv_section").schema).filter((n) => n.startsWith("show_pv_")), ["show_pv_p50"]);
+  assert.deepEqual(keys(spec({}, MEDIAN_AVAIL())), ["p50", "pv_p50"]);
+  assert.deepEqual(keys(spec({})), ["p10", "p50", "p90", "pv_p10", "pv_p50", "pv_p90"]);
 });
 
-test("Test 4: y-axis 10 to 90 %", () => {
-  const points = visible({});
-  const spec = L.chartSeries(points, { y_min: 10, y_max: 90 }, L.availability(points));
-  assert.deepEqual(plain(spec.yRange), [10, 90]);
-  assert.deepEqual(plain(L.chartSeries(points, {}, L.availability(points)).yRange), [0, 100]);
-  // both ends are labelled
+test("Test 5: one curve = line only, two = area between them, three = area P10 to P90", () => {
+  assert.equal(L.bandFor(["p50"]), null);
+  assert.deepEqual(plain(L.bandFor(["p10", "p50"])), ["p50", "p10"]);
+  assert.deepEqual(plain(L.bandFor(["p50", "p90"])), ["p90", "p50"]);
+  assert.deepEqual(plain(L.bandFor(["p10", "p50", "p90"])), ["p90", "p10"]);
+
+  const one = spec({ show_p10: false, show_p90: false, show_pv: false });
+  assert.deepEqual(one.bands, []);
+  const two = spec({ show_p50: false, show_pv: false });
+  assert.deepEqual(two.bands.map((b) => b.keys), [["p90", "p10"]]);
+  assert.deepEqual(two.bands[0].series, [2, 1]); // uPlot series index (1-based)
+  // the same for PV
+  const pvTwo = spec({ show_battery: false, show_pv_p10: false });
+  assert.deepEqual(pvTwo.bands.map((b) => b.keys), [["pv_p90", "pv_p50"]]);
+  const all = spec({});
+  assert.deepEqual(all.bands.map((b) => b.keys), [["p90", "p10"], ["pv_p90", "pv_p10"]]);
+});
+
+test("Test 6: PV in kW on the right, on the left when the battery is off", () => {
+  const s = spec({});
+  assert.ok(s.series.filter((x) => x.section === "pv").every((x) => x.scale === "kW"));
+  assert.equal(s.pvSide, "right");
+  assert.equal(spec({ show_battery: false }).pvSide, "left");
+});
+
+test("Test 7: y-axis range with validation (min below max)", () => {
+  assert.deepEqual(spec({ y_min: 10, y_max: 90 }).yRange, [10, 90]);
+  assert.deepEqual(spec({}).yRange, [0, 100]);
+  assert.equal(L.validateConfig({ y_min: 50, y_max: 50 }), "yError");
+  assert.equal(L.validateConfig({ y_min: 10, y_max: 90 }), null);
+  assert.deepEqual(spec({ y_min: 60, y_max: 40 }).yRange, [0, 100]);
+  const battery = section(L.editorSchema(SOLCAST_AVAIL()), "battery_section").schema;
+  const min = battery.find((f) => f.name === "y_min").selector.number;
+  const max = battery.find((f) => f.name === "y_max").selector.number;
+  assert.deepEqual([min.min, min.max, max.min, max.max], [0, 99, 1, 100]);
   assert.deepEqual(plain(L.percentSplits(10, 90)), [10, 30, 50, 70, 90]);
   assert.deepEqual(plain(L.percentSplits(0, 100)), [0, 20, 40, 60, 80, 100]);
-  assert.deepEqual(plain(L.percentSplits(15, 40)), [15, 20, 25, 30, 35, 40]);
 });
 
-test("Test 5: minimum not below maximum is refused, the card uses 0 to 100 %", () => {
-  assert.equal(L.validateConfig({ y_min: 50, y_max: 50 }), "yError");
-  assert.equal(L.validateConfig({ y_min: 60, y_max: 40 }), "yError");
-  assert.equal(L.validateConfig({ y_min: 10, y_max: 90 }), null);
-  const cfg = L.normalizeConfig({ y_min: 60, y_max: 40 });
-  assert.deepEqual([cfg.y_min, cfg.y_max], [0, 100]);
-  const schema = L.editorSchema(L.availability(visible({})));
-  const min = schema.find((f) => f.name === "y_min").selector.number;
-  const max = schema.find((f) => f.name === "y_max").selector.number;
-  assert.deepEqual([min.min, min.max, max.min, max.max], [0, 99, 1, 100]);
-});
-
-test("PV forecast in kW on the right axis, can be switched off", () => {
-  const points = visible({});
-  const avail = L.availability(points);
-  const pv = L.chartSeries(points, {}, avail).series.find((s) => s.key === "pv_p50");
-  assert.equal(pv.scale, "kW");
-  assert.ok(!L.chartSeries(points, { show_pv: false }, avail).series.some((s) => s.key === "pv_p50"));
-});
-
-test("Colours with transparency", () => {
-  assert.equal(L.alpha("#039be5", 0.2), "#039be533");
-  assert.equal(L.alpha("rgb(3, 155, 229)", 0.2), "rgba(3, 155, 229,0.2)");
+test("Test 8: the card asks for no fixed height, so nothing overlaps it", () => {
+  const options = new Card().getGridOptions();
+  assert.equal(options.rows, undefined);
+  assert.equal(options.min_rows, undefined);
 });

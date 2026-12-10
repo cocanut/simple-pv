@@ -129,6 +129,9 @@
         "state_attributes": {
           "problems": {
             "name": "Probleme"
+          },
+          "hints": {
+            "name": "Hinweise"
           }
         }
       }

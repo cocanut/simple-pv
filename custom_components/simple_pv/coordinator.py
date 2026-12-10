@@ -69,6 +69,12 @@ _LOGGER = logging.getLogger(__name__)
 type SimplePvConfigEntry = ConfigEntry[SimplePvCoordinator]
 
 
+class Hint(StrEnum):
+    """Something worth knowing about an input that is not an error."""
+
+    NO_QUANTILES = "no_quantiles"  # forecast without P10/P90
+
+
 class Problem(StrEnum):
     """Why an input could not be used."""
 
@@ -112,6 +118,7 @@ class ForecastData:
     has_quantiles: bool = False
     profile_w: dict[int, float] = field(default_factory=dict)
     problems: dict[str, Problem] = field(default_factory=dict)
+    hints: dict[str, Hint] = field(default_factory=dict)
 
 
 @dataclass
@@ -335,6 +342,8 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             profile_w=self._profile,
             problems=problems,
         )
+        if slots and not data.has_quantiles:
+            data.hints[self.config[CONF_FORECAST_P50]] = Hint.NO_QUANTILES
         if soc is None:
             return data
 

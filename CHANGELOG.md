@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- Forecast: any Solcast sensor works; the 30-minute forecast with P10/P90 is
+  read from all sensors of the same Solcast entry (before, a sensor without
+  `detailedForecast`, such as "remaining today", gave P50 only)
+- Diagnostic sensor "Inputs": new attribute `hints` with `no_quantiles` when
+  the forecast has no P10/P90 (state stays ok)
+- Card editor in sections: title (default "Battery"), days, battery (main
+  switch, colour, P10/P50/P90, discharge limit, y-axis) and photovoltaics
+  (main switch, colour, P10/P50/P90 in kW); no entity picker
+- Curves: one = line, two = lines with area between, three = lines with area
+  P10 to P90; the same for PV. The kW axis moves left without battery
+- The card takes the height it needs (no more overlap); zoom hint removed
+
 ## 0.4.0
 
 - Battery forecast card rebuilt on [uPlot](https://github.com/leeoniya/uPlot)

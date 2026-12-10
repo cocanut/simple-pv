@@ -309,3 +309,68 @@ async def test_soc_forecast_state_is_current_soc_and_steady(
     state = hass.states.get(entity_id)
     assert state is not None
     assert float(state.state) == 21.0
+
+
+FORECAST = "sensor.simplepv_forecast_state_of_charge_forecast"
+
+
+async def _use_forecast_sensor(hass: HomeAssistant, entity_id: str) -> None:
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "forecast_p50": entity_id}
+    )
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.usefixtures("setup")
+async def test_any_solcast_sensor_finds_the_detailed_forecast(
+    hass: HomeAssistant,
+) -> None:
+    """Test A (10 Dec 2026): "remaining today" has only sums, but the other
+    sensors of the same Solcast entry carry the 30-minute curve with P10/P90."""
+    solcast = hass.config_entries.async_entries("solcast_solar")[0]
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        "solcast_solar",
+        "remaining",
+        config_entry=solcast,
+        suggested_object_id="solcast_remaining_today",
+    )
+    hass.states.async_set(
+        "sensor.solcast_remaining_today",
+        "12",
+        {"estimate": 12, "estimate10": 8, "estimate90": 15},
+    )
+    await _use_forecast_sensor(hass, "sensor.solcast_remaining_today")
+    state = hass.states.get(FORECAST)
+    assert state is not None
+    assert state.attributes["quantiles_available"] is True
+    assert state.attributes["forecast"][0]["pv_p10"] == 2
+
+
+@pytest.mark.usefixtures("setup")
+async def test_status_names_a_forecast_without_quantiles(hass: HomeAssistant) -> None:
+    """Test B (10 Dec 2026): without P10/P90 the inputs sensor says so, as a
+    hint (a median-only source such as Forecast.Solar is not an error)."""
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.attributes["hints"] == {}
+
+    for day, offset in (("today", 0), ("tomorrow", 1)):
+        start = dt_util.now() + timedelta(days=offset)
+        hass.states.async_set(
+            f"sensor.solcast_{day}",
+            "24",
+            {
+                "detailedForecast": [
+                    {**e, "pv_estimate10": None, "pv_estimate90": None}
+                    for e in detailed(start)
+                ]
+            },
+        )
+    await refresh(hass)
+    status = hass.states.get(STATUS)
+    assert status is not None
+    assert status.state == "ok"
+    assert status.attributes["hints"] == {"sensor.solcast_today": "no_quantiles"}
