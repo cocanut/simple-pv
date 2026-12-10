@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.2
+
+- Card defaults for new cards: 3 days; battery green on the usable state of
+  charge with cautious and realistic forecast; emergency reserve yellow; PV
+  orange with the realistic forecast only. Existing cards keep their settings
+- Card names: "Forecast cautious 10%", "realistic 50%", "optimistic 90%";
+  the area switch is called "Emergency reserve"
+
 ## 0.6.1
 
 - New setting *Max. PV power* (wizard and "Configure", step PV forecast, and
