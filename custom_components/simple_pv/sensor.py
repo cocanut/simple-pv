@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 
@@ -126,8 +126,8 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
                     "time": p.time.isoformat(),
                     **{
                         k: v
-                        for k, v in (("p10", p.p10), ("p50", p.p50), ("p90", p.p90))
-                        if v is not None
+                        for k, v in asdict(p).items()
+                        if k != "time" and v is not None
                     },
                 }
                 for p in data.curve

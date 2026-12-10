@@ -100,9 +100,13 @@ async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
     curve = forecast.attributes["forecast"]
     # gapless from 10:00 today to midnight after tomorrow: 28 + 48 slots
     assert len(curve) == 76
-    # with quantiles only the P10 and P90 curves are shown
-    assert all(set(p) == {"time", "p10", "p90"} for p in curve)
-    assert all(p["p10"] <= p["p90"] for p in curve)
+    # Agreed 10 Dec 2026: with quantiles all three curves and the PV forecast
+    keys = {"time", "p10", "p50", "p90", "pv_p10", "pv_p50", "pv_p90"}
+    assert all(set(p) == keys for p in curve)
+    assert all(p["p10"] <= p["p50"] <= p["p90"] for p in curve)
+    # PV forecast in kW per 30-minute slot, 0 at night
+    assert (curve[0]["pv_p10"], curve[0]["pv_p50"], curve[0]["pv_p90"]) == (2, 3, 4)
+    assert curve[-1]["pv_p50"] == 0
     # The state is the current state of charge, the curve is the attribute
     assert float(forecast.state) == 50.0
 

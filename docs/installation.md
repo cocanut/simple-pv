@@ -56,7 +56,7 @@ Two devices:
 | Device | Entities |
 | --- | --- |
 | *SimplePV battery* | Full at, Empty at (at the current power) |
-| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge, with the 30-minute curve as attribute), Inputs (diagnostic) |
+| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge; the 30-minute curves and PV forecast as attribute), Inputs (diagnostic) |
 
 ## Settings
 
@@ -76,20 +76,34 @@ forecast is used for up to one hour.
 
 The integration brings its own dashboard card, no extra installation needed.
 Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
+All options are in the visual card editor; it only offers switches for the
+curves your forecast provides.
 
 ```yaml
 type: custom:simple-pv-forecast-card
-days: 2              # optional, days ahead (1 to 7, up to the forecast's end)
-title: Battery       # optional, empty string hides the title
+days: 2           # days ahead, 1 to 7 (never more than the forecast provides)
+title: Battery    # empty string hides the title
+show_p10: true    # cautious curve (only with P10, for example Solcast)
+show_p50: true    # expected curve
+show_p90: true    # optimistic curve (only with P90)
+show_band: true   # area between P10 and P90
+show_limit: true  # red dashed line at the discharge limit
+show_pv: true     # PV forecast (P50) in kW on the right axis
+y_min: 0          # y-axis minimum, 0 to 99 %
+y_max: 100        # y-axis maximum, 1 to 100 %
 ```
 
-All options are also in the visual card editor. The card never shows more
-than the forecast provides (Solcast 7 days, Forecast.Solar 2 days). The older
+All options are optional; the values above are the defaults. If `y_min` is
+not below `y_max`, the editor warns and the card shows 0 to 100 %. The older
 option `hours` still works; `days` wins if both are set.
 
-With P10 and P90 (Solcast) it shows the range from the cautious (P10) to the
-optimistic case (P90), otherwise the expected state of charge (P50). The load
-factor per curve is a setting. The red dashed line is the discharge limit.
+Hover (or tap) for a tooltip with all values at that time. Drag across the
+chart to zoom in, double-click to zoom out again. The zoom stays while new
+forecasts arrive.
+
+The curves are state of charge simulations with the load factor per curve
+(a setting). The chart uses [uPlot](https://github.com/leeoniya/uPlot)
+(MIT license), shipped with the integration.
 
 ## Updates
 

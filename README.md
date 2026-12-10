@@ -55,3 +55,7 @@ values. Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 ## License
 
 [Apache-2.0](LICENSE)
+
+The battery forecast card ships [uPlot](https://github.com/leeoniya/uPlot)
+(MIT license, see `custom_components/simple_pv/frontend/vendor/uPlot.LICENSE`).
+The app icon is public domain (CC0), see [docs/brand](docs/brand/README.md).
