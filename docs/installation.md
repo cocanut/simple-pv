@@ -90,28 +90,31 @@ All curves are thin solid lines.
 ```yaml
 type: custom:simple-pv-forecast-card
 title: Strom Prognose  # default "Power forecast" / "Strom Prognose"; empty string hides it
-days: 2             # days ahead, 1 to 7 (never more than the forecast)
+days: 3             # days ahead, 1 to 7 (never more than the forecast)
 show_battery: true  # battery section: state of charge in %
-battery_color: blue  # optional: HA colour name or any CSS colour, default: theme
-show_p10: true
-show_p50: true
-show_p90: true
-soc_basis: real     # real: state of charge of the inverter; usable: the
+battery_color: green  # HA colour name or any CSS colour
+show_p10: true      # forecast cautious 10%
+show_p50: true      # forecast realistic 50%
+show_p90: false     # forecast optimistic 90%
+soc_basis: usable   # real: state of charge of the inverter; usable: the
                     # sensor "Usable state of charge" (curves and area converted)
-show_reserve: true  # area between discharge limit and emergency discharge limit
-reserve_color: yellow          # optional: HA colour name or any CSS colour
+show_reserve: true  # emergency reserve: area between discharge limit and
+                    # emergency discharge limit (only if the first is lower)
+reserve_color: yellow  # HA colour name or any CSS colour
 y_min: 0            # 0 to 99 %
 y_max: 100          # 1 to 100 %
 show_pv: true       # PV section: PV forecast in kW
-pv_color: amber      # optional: HA colour name or any CSS colour, default: theme
-show_pv_p10: true
+pv_color: orange    # HA colour name or any CSS colour
+show_pv_p10: false
 show_pv_p50: true
-show_pv_p90: true
+show_pv_p90: false
 pv_y_min: 0         # kW
 pv_y_max:           # kW; empty: "Max. PV power" of the integration
 ```
 
-All options are optional; the values above are the defaults. Per section:
+All options are optional; the values above are the defaults (since 0.6.2).
+With `soc_basis: usable` but no discharge limit set, the curves show the
+real state of charge. Per section:
 one curve is drawn as a line; two curves as two lines with the area between
 them; three curves as three lines with the area between P10 and P90. The PV
 axis is on the right, or on the left when the battery section is off. If

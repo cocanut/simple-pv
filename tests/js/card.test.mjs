@@ -54,8 +54,8 @@ test("Days: three days show exactly now to now + 72 h", () => {
   assert.equal(shown.length, 3 * 48 + 1);
 });
 
-test("Days: default is two days, the old hours option still works", () => {
-  assert.equal(L.hoursAhead({}), 48);
+test("Days: default is three days (since 0.6.2), the old hours option still works", () => {
+  assert.equal(L.hoursAhead({}), 72);
   assert.equal(L.hoursAhead({ hours: 30 }), 30);
   assert.equal(L.hoursAhead({ hours: 30, days: 4 }), 96);
   assert.equal(L.hoursAhead({ days: 20 }), 7 * 24);
@@ -75,8 +75,13 @@ const SOLCAST_AVAIL = () => L.availability(visible({}));
 const MEDIAN_AVAIL = () => L.availability(visible({}, FORECAST_SOLAR));
 const section = (schema, name) => schema.find((f) => f.name === name);
 const LIMITS = { empty: 10, reserve: 19 };
+// Tests before 0.6.2 assume every curve on, the real state of charge and
+// theme colours; the defaults of 0.6.2 are tested on their own below
+const ALL = {
+  show_p90: true, show_pv_p10: true, show_pv_p90: true, soc_basis: "real", battery_color: null, pv_color: null,
+};
 const spec = (config, avail = SOLCAST_AVAIL(), colors = { battery: "#039be5", pv: "#ffa600" }, limits = LIMITS) =>
-  plain(L.chartSeries(visible({}), config, avail, colors, limits));
+  plain(L.chartSeries(visible({}), { ...ALL, ...config }, avail, colors, limits));
 const keys = (s) => s.series.map((x) => x.key);
 
 test("Test 1: editor order title, days, battery, photovoltaics; no entity picker", () => {
@@ -276,4 +281,40 @@ test("0.6.1 PV axis: 0 kW to the max. PV power by default, both adjustable", () 
   const pv = section(L.editorSchema(SOLCAST_AVAIL()), "pv_section").schema;
   const field = pv.find((f) => f.name === "pv_y_max");
   assert.equal(field.selector.number.unit_of_measurement, "kW");
+});
+
+// Version 0.6.2 (agreed 10 Dec 2026)
+
+test("0.6.2 defaults of a new card", () => {
+  const s = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS));
+  // battery green, P10 and P50 on the usable state of charge; PV orange, P50
+  assert.deepEqual(keys(s), ["p10", "p50", "pv_p50"]);
+  assert.equal(s.usable, true);
+  for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "#ff9800" : "#4caf50");
+  // reserve area yellow, only when discharge limit < emergency discharge limit
+  assert.deepEqual(s.reserve, { range: [0, 10], color: "#ffeb3b" });
+  const equal = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, { empty: 19, reserve: 19 }));
+  assert.equal(equal.reserve, null);
+  assert.deepEqual([s.yRange, s.pvRange], [[0, 100], [0, 10]]);
+  assert.equal(L.hoursAhead({}), 72);
+  const d = L.DEFAULTS;
+  assert.deepEqual(
+    [d.battery_color, d.soc_basis, d.show_p10, d.show_p50, d.show_p90, d.reserve_color],
+    ["green", "usable", true, true, false, "yellow"],
+  );
+  assert.deepEqual([d.pv_color, d.show_pv_p10, d.show_pv_p50, d.show_pv_p90], ["orange", false, true, false]);
+  // without a discharge limit from the integration, "usable" draws the real values
+  const noLimits = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, {}));
+  assert.equal(noLimits.usable, false);
+});
+
+test("0.6.2 names: forecasts and the reserve switch", () => {
+  const de = L.TEXT.de;
+  assert.deepEqual(
+    [de.show_p10, de.show_p50, de.show_p90],
+    ["Prognose vorsichtig 10%", "Prognose realistisch 50%", "Prognose optimistisch 90%"],
+  );
+  assert.deepEqual([de.show_pv_p10, de.show_pv_p50, de.show_pv_p90], [de.show_p10, de.show_p50, de.show_p90]);
+  assert.equal(de.show_reserve, "Notstrom-Reserve");
+  assert.equal(de.title, "Strom Prognose");
 });
