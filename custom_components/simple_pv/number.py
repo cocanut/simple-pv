@@ -151,6 +151,15 @@ NUMBERS: tuple[SettingDescription, ...] = (
         native_unit_of_measurement=PERCENTAGE,
     ),
     SettingDescription(
+        key=Setting.PV_MAX_POWER,
+        setting=Setting.PV_MAX_POWER,
+        group=Group.FORECAST,
+        native_min_value=0.1,
+        native_max_value=200,
+        native_step=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+    ),
+    SettingDescription(
         key=Setting.EMPTY_SOC,
         setting=Setting.EMPTY_SOC,
         group=Group.BATTERY,

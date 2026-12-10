@@ -87,7 +87,12 @@ async def test_full_flow_with_median_forecast_only(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == NAME
-    assert result["data"] == {**BATTERY_GRID, "forecast_p50": forecast}
+    # Max. PV power: 10 kW unless changed (agreed 10 Dec 2026)
+    assert result["data"] == {
+        **BATTERY_GRID,
+        "forecast_p50": forecast,
+        "pv_max_power": 10.0,
+    }
 
 
 async def test_flow_with_all_quantiles(hass: HomeAssistant, forecast: str) -> None:
@@ -105,7 +110,7 @@ async def test_flow_with_all_quantiles(hass: HomeAssistant, forecast: str) -> No
     }
     result = await hass.config_entries.flow.async_configure(result["flow_id"], chosen)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {**BATTERY_GRID, **chosen}
+    assert result["data"] == {**BATTERY_GRID, **chosen, "pv_max_power": 10.0}
 
 
 def test_capacity_with_two_decimals() -> None:

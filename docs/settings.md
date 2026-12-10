@@ -29,6 +29,7 @@ integration plans.
 
 | Setting | Default | Unit | Meaning and effect |
 | --- | --- | --- | --- |
+| Max. PV power | from the wizard (10) | kW | Highest power of the PV system. Top of the card's kW axis unless the card sets its own maximum. Also under "Configure". |
 | Quantile for the control | P10 | – | PV forecast used for "Reserve today": P10 (cautious, 9 of 10 days produce more), P50 (expected) or P90 (optimistic). Without P10/P90 in the source, P50 is used. |
 | Load factor control | 1.25 | – | The learned load profile is multiplied by this for "Reserve today" and "Reserve tomorrow". Higher means more cautious. |
 | Reserve buffer | 1.0 | kWh | "Battery surely full" switches on when "Reserve today" reaches this value. Surplus control then also uses the battery's charging power for loads. |

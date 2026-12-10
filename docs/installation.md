@@ -107,6 +107,8 @@ pv_color: amber      # optional: HA colour name or any CSS colour, default: them
 show_pv_p10: true
 show_pv_p50: true
 show_pv_p90: true
+pv_y_min: 0         # kW
+pv_y_max:           # kW; empty: "Max. PV power" of the integration
 ```
 
 All options are optional; the values above are the defaults. Per section:

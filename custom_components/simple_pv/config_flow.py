@@ -28,9 +28,11 @@ from .const import (
     CONF_FORECAST_P90,
     CONF_GRID_EXPORT_POWER,
     CONF_GRID_IMPORT_POWER,
+    CONF_PV_MAX_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_EMPTY_SOC,
     DEFAULT_BATTERY_MIN_SOC,
+    DEFAULT_PV_MAX_POWER,
     DOMAIN,
     FORECAST_INTEGRATIONS,
     NAME,
@@ -116,6 +118,17 @@ FORECAST_SCHEMA = vol.Schema(
         vol.Required(CONF_FORECAST_P50): _forecast_sensor(),
         vol.Optional(CONF_FORECAST_P10): _forecast_sensor(),
         vol.Optional(CONF_FORECAST_P90): _forecast_sensor(),
+        vol.Required(
+            CONF_PV_MAX_POWER, default=DEFAULT_PV_MAX_POWER
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0.1,
+                max=200,
+                step=0.1,
+                unit_of_measurement="kW",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
     }
 )
 
@@ -223,11 +236,16 @@ class SimplePvOptionsFlow(OptionsFlowWithReload):
             if not errors:
                 for key in FORECAST_KEYS:
                     self._data[key] = user_input.get(key)
+                self._data[CONF_PV_MAX_POWER] = user_input.get(
+                    CONF_PV_MAX_POWER, DEFAULT_PV_MAX_POWER
+                )
                 return self.async_create_entry(data=self._data)
         return self.async_show_form(
             step_id="forecast",
             data_schema=self.add_suggested_values_to_schema(
-                FORECAST_SCHEMA, user_input or self._current
+                FORECAST_SCHEMA,
+                user_input
+                or {CONF_PV_MAX_POWER: DEFAULT_PV_MAX_POWER, **self._current},
             ),
             errors=errors,
         )

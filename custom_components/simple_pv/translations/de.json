@@ -33,12 +33,14 @@
         "data": {
           "forecast_p50": "Mittlere Prognose (P50)",
           "forecast_p10": "Niedrige Prognose (P10)",
-          "forecast_p90": "Hohe Prognose (P90)"
+          "forecast_p90": "Hohe Prognose (P90)",
+          "pv_max_power": "Max. PV-Leistung"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
           "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
-          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger."
+          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger.",
+          "pv_max_power": "Höchste Leistung deiner PV-Anlage. Bis dahin reicht die kW-Achse der Karte, wenn du dort nichts anderes einstellst."
         }
       }
     },
@@ -84,12 +86,14 @@
         "data": {
           "forecast_p50": "Mittlere Prognose (P50)",
           "forecast_p10": "Niedrige Prognose (P10)",
-          "forecast_p90": "Hohe Prognose (P90)"
+          "forecast_p90": "Hohe Prognose (P90)",
+          "pv_max_power": "Max. PV-Leistung"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
           "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
-          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger."
+          "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger.",
+          "pv_max_power": "Höchste Leistung deiner PV-Anlage. Bis dahin reicht die kW-Achse der Karte, wenn du dort nichts anderes einstellst."
         }
       }
     },
@@ -129,6 +133,9 @@
           },
           "reserve_soc": {
             "name": "Notstrom-Entladegrenze"
+          },
+          "pv_max_power": {
+            "name": "Max. PV-Leistung"
           }
         }
       },
@@ -204,6 +211,9 @@
       },
       "reserve_hysteresis": {
         "name": "Reserve-Hysterese"
+      },
+      "pv_max_power": {
+        "name": "Max. PV-Leistung"
       }
     },
     "select": {
