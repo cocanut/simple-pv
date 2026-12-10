@@ -87,7 +87,7 @@ test("Test 1: editor order title, days, battery, photovoltaics; no entity picker
     "y_min", "y_max",
   ]);
   assert.deepEqual(fields(section(schema, "pv_section").schema), [
-    "show_pv", "pv_color", "show_pv_p10", "show_pv_p50", "show_pv_p90",
+    "show_pv", "pv_color", "show_pv_p10", "show_pv_p50", "show_pv_p90", "pv_y_min", "pv_y_max",
   ]);
   assert.ok(section(schema, "battery_section").flatten);
   const days = section(schema, "days");
@@ -254,4 +254,26 @@ test("0.6 basis: curves on the real or on the usable state of charge", () => {
 test("0.6 axis: the left axis has the battery colour", () => {
   assert.equal(spec({}).batteryColor, "#039be5");
   assert.equal(spec({ battery_color: "lime" }).batteryColor, "#cddc39");
+});
+
+// Version 0.6.1 (agreed 10 Dec 2026)
+
+test("0.6.1 PV axis: 0 kW to the max. PV power by default, both adjustable", () => {
+  const withMax = (config, pvMax) => spec(config, SOLCAST_AVAIL(), undefined, { ...LIMITS, pvMax });
+  assert.deepEqual(withMax({}, 10).pvRange, [0, 10]);
+  assert.deepEqual(withMax({}, 7.5).pvRange, [0, 7.5]);
+  // integration without the value yet: 10 kW
+  assert.deepEqual(withMax({}, undefined).pvRange, [0, 10]);
+  assert.deepEqual(withMax({ pv_y_min: 1, pv_y_max: 6 }, 10).pvRange, [1, 6]);
+  assert.deepEqual(withMax({ pv_y_min: 2 }, 10).pvRange, [2, 10]);
+  // invalid: warning in the editor, the card uses 0 to the max. PV power
+  assert.deepEqual(withMax({ pv_y_min: 8, pv_y_max: 5 }, 10).pvRange, [0, 10]);
+  assert.equal(L.validateConfig({ pv_y_min: 8, pv_y_max: 5 }, 10), "pvYError");
+  assert.equal(L.validateConfig({ pv_y_min: 12 }, 10), "pvYError");
+  assert.equal(L.validateConfig({ pv_y_min: 1 }, 10), null);
+  // the battery range is not affected
+  assert.deepEqual(withMax({ pv_y_min: 8, pv_y_max: 5 }, 10).yRange, [0, 100]);
+  const pv = section(L.editorSchema(SOLCAST_AVAIL()), "pv_section").schema;
+  const field = pv.find((f) => f.name === "pv_y_max");
+  assert.equal(field.selector.number.unit_of_measurement, "kW");
 });

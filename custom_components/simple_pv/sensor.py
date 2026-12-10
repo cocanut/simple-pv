@@ -138,6 +138,8 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
             # for the card: area between them, usable state of charge
             "empty_soc": float(self.coordinator.settings[Setting.EMPTY_SOC]),
             "reserve_soc": float(self.coordinator.settings[Setting.MIN_SOC]),
+            # top of the card's kW axis
+            "pv_max_power": float(self.coordinator.settings[Setting.PV_MAX_POWER]),
         }
 
 

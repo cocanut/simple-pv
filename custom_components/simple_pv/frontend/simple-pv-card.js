@@ -35,6 +35,9 @@ const TEXT = {
     show_pv_p50: "Forecast P50 (expected)",
     show_pv_p90: "Forecast P90 (optimistic)",
     yError: "The minimum must be below the maximum. The card uses 0 to 100 % until then.",
+    pv_y_min: "Y-axis minimum (kW)",
+    pv_y_max: "Y-axis maximum (kW), empty = max. PV power",
+    pvYError: "PV axis: the minimum must be below the maximum. The card uses 0 kW to the max. PV power until then.",
   },
   de: {
     title: "Strom Prognose",
@@ -68,6 +71,9 @@ const TEXT = {
     show_pv_p50: "Prognose P50 (erwartet)",
     show_pv_p90: "Prognose P90 (optimistisch)",
     yError: "Das Minimum muss kleiner als das Maximum sein. Bis dahin zeigt die Karte 0 bis 100 %.",
+    pv_y_min: "Y-Achse Minimum (kW)",
+    pv_y_max: "Y-Achse Maximum (kW), leer = Max. PV-Leistung",
+    pvYError: "PV-Achse: Das Minimum muss kleiner als das Maximum sein. Bis dahin zeigt die Karte 0 kW bis zur Max. PV-Leistung.",
   },
 };
 
@@ -94,7 +100,11 @@ const DEFAULTS = {
   show_pv_p10: true,
   show_pv_p50: true,
   show_pv_p90: true,
+  pv_y_min: 0,
+  // empty: the max. PV power of the integration
+  pv_y_max: null,
 };
+const DEFAULT_PV_MAX = 10;
 
 // HA's colour list with its default values: used when the theme does not
 // answer (yet). Without it, "lime" would be drawn as the CSS colour lime.
@@ -168,10 +178,29 @@ function textFor(language) {
 // ----------------------------------------------------------------- pure logic
 
 // Error key for an invalid configuration, or null
-function validateConfig(config) {
+function validateConfig(config, pvMax) {
   const min = Number(config.y_min ?? DEFAULTS.y_min);
   const max = Number(config.y_max ?? DEFAULTS.y_max);
-  return min >= max ? "yError" : null;
+  if (min >= max) return "yError";
+  return pvRangeError(config, pvMax) ? "pvYError" : null;
+}
+
+// kW axis: minimum (default 0) to maximum (default: max. PV power)
+function pvLimits(config, pvMax) {
+  const top = Number(pvMax) > 0 ? Number(pvMax) : DEFAULT_PV_MAX;
+  const max = config.pv_y_max === null || config.pv_y_max === undefined || config.pv_y_max === "" ? top : Number(config.pv_y_max);
+  return [Math.max(Number(config.pv_y_min) || 0, 0), max, top];
+}
+
+function pvRangeError(config, pvMax) {
+  const [min, max] = pvLimits(config, pvMax);
+  return !(max > min);
+}
+
+// kW axis range; an invalid range falls back to 0 to the max. PV power
+function pvRange(config, pvMax) {
+  const [min, max, top] = pvLimits(config, pvMax);
+  return max > min ? [min, max] : [0, top];
 }
 
 // Configuration with defaults; an invalid y-range falls back to 0-100 %
@@ -182,7 +211,7 @@ function normalizeConfig(config) {
   if (merged.soc_basis !== "usable") merged.soc_basis = "real";
   merged.y_min = Math.min(Math.max(Number(merged.y_min) || 0, 0), 99);
   merged.y_max = Math.min(Math.max(Number(merged.y_max) || 100, 1), 100);
-  if (validateConfig(merged)) {
+  if (validateConfig({ y_min: merged.y_min, y_max: merged.y_max })) {
     merged.y_min = DEFAULTS.y_min;
     merged.y_max = DEFAULTS.y_max;
   }
@@ -219,6 +248,10 @@ function editorSchema(avail, t = TEXT.en) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
   // HA's own colour list (as in the tile card): works with mouse and touch
   const color = (name) => ({ name, selector: { ui_color: {} } });
+  const kw = (name) => ({
+    name,
+    selector: { number: { min: 0, max: 200, step: 0.1, mode: "box", unit_of_measurement: "kW" } },
+  });
   const percent = (name, min, max) => ({
     name,
     selector: { number: { min, max, step: 1, mode: "box", unit_of_measurement: "%" } },
@@ -261,7 +294,7 @@ function editorSchema(avail, t = TEXT.en) {
       flatten: true,
       expanded: true,
       title: t.photovoltaics,
-      schema: [toggle("show_pv"), color("pv_color"), ...curves("pv")],
+      schema: [toggle("show_pv"), color("pv_color"), ...curves("pv"), kw("pv_y_min"), kw("pv_y_max")],
     },
   ];
 }
@@ -328,6 +361,7 @@ function chartSeries(points, config, avail, colors = {}, limits = {}) {
     battery,
     pv: series.some((s) => s.section === "pv"),
     pvSide: battery ? "right" : "left",
+    pvRange: pvRange(cfg, limits.pvMax),
   };
 }
 
@@ -470,12 +504,12 @@ class SimplePvForecastCard extends HTMLElement {
       this._config,
       availability(points),
       { battery: c.battery, pv: c.pv, resolve: c.resolve },
-      { empty: attrs.empty_soc, reserve: attrs.reserve_soc },
+      { empty: attrs.empty_soc, reserve: attrs.reserve_soc, pvMax: attrs.pv_max_power },
     );
     if (!spec.series.length) return message(t.nothing);
     legendEl.innerHTML = this._legend(spec, t, c);
 
-    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.reserve, spec.usable, this._hass.language]);
+    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
       // Same series: keep the zoom while the user looks at a part
       this._chart.setData(spec.data, !this._zoomed);
@@ -584,7 +618,7 @@ class SimplePvForecastCard extends HTMLElement {
       scales: {
         x: { time: true },
         "%": { range: () => spec.yRange },
-        kW: { range: (u, min, max) => [0, Math.max(1, Math.ceil((max || 0) * 1.1))] },
+        kW: { range: () => spec.pvRange },
       },
       series,
       bands: spec.bands.map((b) => ({ series: b.series, fill: alpha(b.color, b.section === "pv" ? 0.14 : 0.18) })),
@@ -719,13 +753,14 @@ class SimplePvForecastCardEditor extends HTMLElement {
     }
     const card = new SimplePvForecastCard();
     const entityId = this._config.entity || card._findEntity(this._hass, "sensor", "soc_forecast");
-    const forecast = this._hass.states[entityId]?.attributes?.forecast || [];
+    const attrs = this._hass.states[entityId]?.attributes || {};
+    const forecast = attrs.forecast || [];
     this._form.hass = this._hass;
     this._form.data = { days: DEFAULT_DAYS, ...DEFAULTS, ...this._config };
     this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
       ({ days: t.days, title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
-    const error = validateConfig(this._config);
+    const error = validateConfig(this._config, attrs.pv_max_power);
     this._error.textContent = error ? t[error] : "";
     this._error.style.display = error ? "" : "none";
   }
@@ -735,6 +770,7 @@ SimplePvForecastCard.logic = {
   DEFAULTS,
   normalizeConfig,
   validateConfig,
+  pvRange,
   hoursAhead,
   visiblePoints,
   availability,

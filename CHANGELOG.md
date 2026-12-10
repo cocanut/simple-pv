@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1
+
+- New setting *Max. PV power* (wizard and "Configure", step PV forecast, and
+  on the device *SimplePV forecast*), 10 kW by default; existing setups get
+  10 kW
+- Card, photovoltaics: y-axis minimum (default 0 kW) and maximum (default:
+  max. PV power), with the same warning as the battery axis. The kW axis no
+  longer scales itself
+
 ## 0.6.0
 
 After the update: set **Discharge limit** on the device *SimplePV battery*

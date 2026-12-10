@@ -34,6 +34,8 @@ CONF_CONSUMPTION_POWER: Final = "consumption_power"
 CONF_FORECAST_P50: Final = "forecast_p50"
 CONF_FORECAST_P10: Final = "forecast_p10"
 CONF_FORECAST_P90: Final = "forecast_p90"
+# Highest PV power of the system: top of the card's kW axis
+CONF_PV_MAX_POWER: Final = "pv_max_power"
 
 # Integrations whose sensors SimplePV can read a forecast from
 FORECAST_INTEGRATIONS: Final = (
@@ -45,6 +47,7 @@ FORECAST_INTEGRATIONS: Final = (
 DEFAULT_BATTERY_CAPACITY_KWH: Final = 10.0
 DEFAULT_BATTERY_MIN_SOC: Final = 0.0
 DEFAULT_BATTERY_EMPTY_SOC: Final = 0.0
+DEFAULT_PV_MAX_POWER: Final = 10.0
 
 # Load profile: hourly means of the last 14 days, reloaded every hour
 PROFILE_DAYS: Final = 14
@@ -84,6 +87,7 @@ class Setting(StrEnum):
     MAX_DISCHARGE_POWER = "max_discharge_power"
     MIN_SOC = "battery_min_soc"
     EMPTY_SOC = "battery_empty_soc"
+    PV_MAX_POWER = "pv_max_power"
 
 
 DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
@@ -102,6 +106,7 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.MAX_DISCHARGE_POWER: 5.0,
     Setting.MIN_SOC: 0.0,
     Setting.EMPTY_SOC: 0.0,
+    Setting.PV_MAX_POWER: 10.0,
 }
 
 # Settings that come from the setup wizard: stored in the config entry, so
@@ -110,6 +115,7 @@ ENTRY_SETTINGS: Final[dict[Setting, str]] = {
     Setting.CAPACITY: CONF_BATTERY_CAPACITY,
     Setting.MIN_SOC: CONF_BATTERY_MIN_SOC,
     Setting.EMPTY_SOC: CONF_BATTERY_EMPTY_SOC,
+    Setting.PV_MAX_POWER: CONF_PV_MAX_POWER,
 }
 
 CURVE_FACTORS: Final = {
