@@ -47,6 +47,11 @@ You can select separate P10 and P90 sensors if another source provides them.
 Leave both empty with Solcast. The fields only list sensors of Solcast,
 Forecast.Solar and Open-Meteo Solar Forecast.
 
+*Max. PV power* is the highest power of your PV system. *PV power
+(measured)* is optional: a sensor with the current PV power (W or kW), for
+example from the inverter. The card shows its history in the look back;
+without it the look back shows only the battery.
+
 ## Change the setup later
 
 **Settings → Devices & services → SimplePV → Configure** shows the wizard again
@@ -104,7 +109,8 @@ forecast is used for up to one hour.
 
 The integration brings its own dashboard card, no extra installation needed.
 Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
-All options are in the visual card editor: title, days, then a section for
+All options are in the visual card editor: title, days back, days ahead,
+then a section for
 the battery and one for photovoltaics. Each section has a main switch, a
 colour for all its curves (Home Assistant's colour list) and a switch per
 curve; switches for P10 and P90 only appear when the forecast provides them.
@@ -119,7 +125,9 @@ tooltip names each curve, for example "Battery, cautious".
 ```yaml
 type: custom:simple-pv-forecast-card
 title: Strom Prognose  # empty or missing: no title, like other HA cards
-days: 3             # days ahead, 1 to 7 (never more than the forecast)
+history_days: 1     # days back ("Tage Rückschau"), 0 or more; 0: no look back
+days: 3             # days ahead ("Tage Vorschau"), 0 or more (never more
+                    # than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
 show_p10: true      # forecast cautious (90% certainty), solid line
@@ -149,8 +157,18 @@ from 0 kW with a little room above the highest value shown. With
 `soc_basis: usable` but no discharge limit set, the curves show the real
 state of charge.
 
-The battery section fills the area under its most conservative curve that
-is switched on (P10 before P50 before P90). The PV curves have no area. The
+**Look back and now:** a red dashed vertical line marks now. Left of it
+the card shows the measured values of the last *days back*: the state of
+charge sensor and, if set, the PV power sensor, as solid lines in the
+colour of their section (in the tooltip: "Battery, measured"). They come
+from Home Assistant's history, so they reach back at most as far as the
+recorder keeps data (10 days by default). Days back and days ahead cannot
+both be 0.
+
+The battery section fills the area under the measured state of charge and
+under its most conservative forecast curve that is switched on (P10 before
+P50 before P90). With the emergency reserve shown, the area stops at its
+top, so the two colours do not mix. The PV curves have no area. The
 PV axis is on the right, or on the left when the battery section is off. If
 a minimum is not below its maximum, the editor warns and the card scales
 that axis automatically. The card takes the height it needs. The older

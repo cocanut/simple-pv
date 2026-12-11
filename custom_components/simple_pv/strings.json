@@ -34,13 +34,15 @@
           "forecast_p50": "Median forecast (P50)",
           "forecast_p10": "Low forecast (P10)",
           "forecast_p90": "High forecast (P90)",
-          "pv_max_power": "Max. PV power"
+          "pv_max_power": "Max. PV power",
+          "pv_power": "PV power (measured)"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
           "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
           "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less.",
-          "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default."
+          "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default.",
+          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history."
         }
       }
     },
@@ -87,13 +89,15 @@
           "forecast_p50": "Median forecast (P50)",
           "forecast_p10": "Low forecast (P10)",
           "forecast_p90": "High forecast (P90)",
-          "pv_max_power": "Max. PV power"
+          "pv_max_power": "Max. PV power",
+          "pv_power": "PV power (measured)"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
           "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
           "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less.",
-          "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default."
+          "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default.",
+          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history."
         }
       }
     },

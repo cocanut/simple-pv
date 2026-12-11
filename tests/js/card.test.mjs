@@ -58,7 +58,9 @@ test("Days: default is three days (since 0.6.2), the old hours option still work
   assert.equal(L.hoursAhead({}), 72);
   assert.equal(L.hoursAhead({ hours: 30 }), 30);
   assert.equal(L.hoursAhead({ hours: 30, days: 4 }), 96);
-  assert.equal(L.hoursAhead({ days: 20 }), 7 * 24);
+  // since 0.8.0: 0 is allowed, the editor accepts up to 30 days
+  assert.equal(L.hoursAhead({ days: 40 }), 30 * 24);
+  assert.equal(L.hoursAhead({ days: 0 }), 0);
 });
 
 test("Days: a shorter forecast ends at its last point without errors", () => {
@@ -80,13 +82,16 @@ const LIMITS = { empty: 10, reserve: 19 };
 const ALL = {
   show_p90: true, show_pv_p10: true, show_pv_p90: true, soc_basis: "real", battery_color: null, pv_color: null,
 };
+// The lines only; the battery areas (fill-only series) are tested on their own
+const lines = (s) => ({ ...s, series: s.series.filter((x) => !x.fillOnly) });
 const spec = (config, avail = SOLCAST_AVAIL(), colors = { battery: "#039be5", pv: "#ffa600" }, limits = LIMITS) =>
-  plain(L.chartSeries(visible({}), { ...ALL, ...config }, avail, colors, limits));
+  lines(plain(L.chartSeries(visible({}), { ...ALL, ...config }, avail, colors, limits)));
 const keys = (s) => s.series.map((x) => x.key);
 
 test("Test 1: editor order title, days, battery, photovoltaics; no entity picker", () => {
   const schema = L.editorSchema(SOLCAST_AVAIL());
-  assert.deepEqual(fields(schema), ["title", "days", "battery_section", "pv_section"]);
+  // since 0.8.0 days back comes before days ahead
+  assert.deepEqual(fields(schema), ["title", "history_days", "days", "battery_section", "pv_section"]);
   assert.deepEqual(fields(section(schema, "battery_section").schema), [
     "show_battery", "battery_color", "soc_basis", "show_p10", "show_p50", "show_p90", "show_reserve", "reserve_color",
     "y_min", "y_max",
@@ -96,7 +101,7 @@ test("Test 1: editor order title, days, battery, photovoltaics; no entity picker
   ]);
   assert.ok(section(schema, "battery_section").flatten);
   const days = section(schema, "days");
-  assert.deepEqual([days.selector.number.min, days.selector.number.max], [1, 7]);
+  assert.deepEqual([days.selector.number.min, days.selector.number.mode], [0, "box"]);
 });
 
 test("Test 1: a new card is titled 'Strom Prognose' in German (changed for 0.6.0)", () => {
@@ -236,7 +241,7 @@ test("0.6 axis: the left axis has the battery colour", () => {
 // Version 0.6.2 (agreed 10 Dec 2026)
 
 test("0.6.2 defaults of a new card", () => {
-  const s = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS));
+  const s = lines(plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS)));
   // battery green, P10 and P50 on the usable state of charge; PV orange, P50
   assert.deepEqual(keys(s), ["p10", "p50", "pv_p50"]);
   assert.equal(s.usable, true);
@@ -344,6 +349,7 @@ test("0.7.1 new card: title and axis limits filled in, PV maximum = max. PV powe
   assert.deepEqual(plain(Card.getStubConfig(hass)), {
     entity: "sensor.f",
     title: "Strom Prognose",
+    history_days: 1,
     days: 3,
     y_min: 0,
     y_max: 100,
@@ -400,4 +406,86 @@ test("0.7.2 names: cautious/medium/optimistic with certainty, in editor and tool
     "Photovoltaik, mittel",
     "Photovoltaik, optimistisch",
   ]);
+});
+
+// Version 0.8.0: look back and now line (agreed 11 Dec 2026)
+
+const H = 3600e3;
+const SOC_HISTORY = [
+  { s: "40", lu: (NOW - 30 * H) / 1000 },
+  { s: "55", lu: (NOW - 20 * H) / 1000 },
+  { s: "unavailable", lu: (NOW - 10 * H) / 1000 },
+  { s: "60", lu: (NOW - 5 * H) / 1000 },
+];
+
+test("0.8.0 editor: 'Tage Rückschau' (default 1) before 'Tage Vorschau' (default 3), numbers from 0", () => {
+  const de = L.TEXT.de;
+  assert.equal(de.history_days, "Tage Rückschau");
+  assert.equal(de.days, "Tage Vorschau");
+  const schema = L.editorSchema(SOLCAST_AVAIL());
+  for (const name of ["history_days", "days"]) {
+    const field = section(schema, name).selector.number;
+    assert.deepEqual([field.min, field.mode], [0, "box"]);
+  }
+  assert.equal(L.hoursBack({}), 24);
+  assert.equal(L.hoursBack({ history_days: 0 }), 0);
+  assert.equal(L.hoursBack({ history_days: 2 }), 48);
+  assert.equal(L.validateConfig({ days: 0, history_days: 0 }), "daysError");
+  assert.equal(L.validateConfig({ days: 0 }), null);
+  assert.equal(L.visiblePoints(SOLCAST, { days: 0 }, NOW).length, 0);
+});
+
+test("0.8.0 history: state changes in 5-minute steps, the last value holds, invalid ones left out", () => {
+  const samples = plain(L.historySamples(SOC_HISTORY));
+  assert.deepEqual(samples.map((x) => x[1]), [40, 55, 60]);
+  // the full format works as well; W become kW
+  const full = plain(L.historySamples([{ state: "1500", last_updated: new Date(NOW).toISOString() }], L.kwFactor("W")));
+  assert.deepEqual(full, [[NOW, 1.5]]);
+  const steps = plain(L.resample(samples, NOW - 24 * H, NOW));
+  assert.equal(steps.length, 24 * 12 + 1);
+  assert.equal(steps[0][1], 40); // valid since 30 h before
+  assert.equal(steps[4 * 12][1], 55); // changed 20 h before
+  assert.equal(steps.at(-1)[1], 60);
+  // before the first change there is no value
+  assert.equal(plain(L.resample(samples, NOW - 40 * H, NOW))[0][1], null);
+});
+
+test("0.8.0 look back: measured battery and PV before now, forecast from now on", () => {
+  const pv = L.historySamples([{ s: "2000", lu: (NOW - 2 * H) / 1000 }], L.kwFactor("W"));
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), pv, {}, NOW);
+  assert.equal(history[0].ts, NOW - 24 * H);
+  assert.ok(history.every((p) => p.ts < NOW));
+  assert.equal(history.at(-1).h_pv, 2);
+  assert.equal(L.historyPoints(L.historySamples(SOC_HISTORY), pv, { history_days: 0 }, NOW).length, 0);
+
+  const s = plain(L.chartSeries(visible({}), { ...ALL }, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS, history, NOW));
+  const measured = s.series.filter((x) => x.quantile === "measured" && !x.fillOnly);
+  assert.deepEqual(measured.map((x) => x.key), ["h_soc", "h_pv"]);
+  // same colour as the forecast, solid
+  assert.deepEqual(measured.map((x) => x.color), ["#039be5", "#ffa600"]);
+  assert.ok(measured.every((x) => x.dash === undefined));
+  // x values: the look back, then the forecast
+  assert.equal(s.data[0][0], (NOW - 24 * H) / 1000);
+  assert.equal(s.data[0].at(-1), visible({}).at(-1).ts / 1000);
+  // now line in red
+  assert.equal(s.now, NOW / 1000);
+  assert.equal(s.nowColor, "#f44336");
+  assert.equal(L.curveLabel(measured[0], L.TEXT.de), "Batterie, gemessen");
+  assert.equal(L.curveLabel(measured[1], L.TEXT.de), "Photovoltaik, gemessen");
+});
+
+test("0.8.0 areas: battery look back and forecast filled, never into the emergency reserve", () => {
+  const history = L.historyPoints(L.historySamples([{ s: "15", lu: (NOW - 30 * H) / 1000 }]), [], {}, NOW);
+  const s = plain(L.chartSeries(visible({}), { ...ALL, soc_basis: "real" }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  const areas = s.series.filter((x) => x.fillOnly);
+  assert.deepEqual(areas.map((x) => x.key), ["h_soc", "p10"]);
+  assert.ok(areas.every((x) => x.floor === 19 && x.section === "battery"));
+  // the measured 15 % lies inside the reserve: the area stays at its top
+  const column = s.data[s.series.findIndex((x) => x.fillOnly && x.key === "h_soc") + 1];
+  assert.ok(column.filter((v) => v !== null).every((v) => v === 19));
+  // without the reserve area the battery area goes down to the axis
+  const plainArea = plain(L.chartSeries(visible({}), { ...ALL, show_reserve: false }, SOLCAST_AVAIL(), {}, LIMITS));
+  assert.ok(plainArea.series.filter((x) => x.fillOnly).every((x) => x.floor === null));
+  // PV has no area
+  assert.ok(s.series.filter((x) => x.fillOnly).every((x) => x.section === "battery"));
 });

@@ -36,6 +36,8 @@ CONF_FORECAST_P10: Final = "forecast_p10"
 CONF_FORECAST_P90: Final = "forecast_p90"
 # Highest PV power of the system: top of the card's kW axis
 CONF_PV_MAX_POWER: Final = "pv_max_power"
+# Measured PV power (optional): the card's look back
+CONF_PV_POWER: Final = "pv_power"
 
 # Surplus loads: one config subentry per load ("Add surplus load")
 SUBENTRY_LOAD: Final = "surplus_load"

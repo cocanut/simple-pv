@@ -17,7 +17,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOf
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import Group, Setting
+from .const import CONF_BATTERY_SOC, CONF_PV_POWER, Group, Setting
 from .coordinator import ForecastData, SimplePvConfigEntry
 from .core.forecast import usable_soc
 from .core.surplus import Reason
@@ -155,6 +155,9 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
             "reserve_soc": float(self.coordinator.settings[Setting.MIN_SOC]),
             # top of the card's kW axis
             "pv_max_power": float(self.coordinator.settings[Setting.PV_MAX_POWER]),
+            # measured values for the card's look back
+            "soc_entity": self.coordinator.config.get(CONF_BATTERY_SOC),
+            "pv_power_entity": self.coordinator.config.get(CONF_PV_POWER),
         }
 
 

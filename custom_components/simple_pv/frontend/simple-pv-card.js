@@ -20,7 +20,10 @@ const TEXT = {
     loadError: "Chart library could not be loaded",
     reserve: "Emergency reserve",
     usableSoc: "Usable state of charge",
-    days: "Days",
+    days: "Days ahead",
+    history_days: "Days back",
+    daysError: "Days back and days ahead are both 0: there is nothing to show.",
+    measured: "measured",
     titleField: "Title",
     show_battery: "Show battery",
     battery_color: "Colour of the battery curves",
@@ -61,7 +64,10 @@ const TEXT = {
     loadError: "Diagramm-Bibliothek konnte nicht geladen werden",
     reserve: "Notstrom-Reserve",
     usableSoc: "Nutzbarer Ladezustand",
-    days: "Tage",
+    days: "Tage Vorschau",
+    history_days: "Tage Rückschau",
+    daysError: "Tage Rückschau und Tage Vorschau sind beide 0: Es gibt nichts anzuzeigen.",
+    measured: "gemessen",
     titleField: "Titel",
     show_battery: "Batterie anzeigen",
     battery_color: "Farbe der Batterie-Kurven",
@@ -88,7 +94,13 @@ const TEXT = {
 };
 
 const DEFAULT_DAYS = 3;
-const MAX_DAYS = 7;
+const DEFAULT_HISTORY_DAYS = 1;
+// Highest value the editor accepts (the forecast or the recorder may end earlier)
+const MAX_DAYS = 30;
+// Look back: measured values in 5-minute steps, fetched at most every 5 minutes
+const HISTORY_STEP = 300e3;
+const HISTORY_REFRESH = 300e3;
+const NOW_COLOR = "red";
 const HEIGHT = 240;
 const UPLOT_JS = "/simple_pv/vendor/uPlot.iife.min.js";
 const UPLOT_CSS = "/simple_pv/vendor/uPlot.min.css";
@@ -208,6 +220,7 @@ function validateConfig(config) {
     const max = limit(config[maxKey]);
     return min !== null && max !== null && min >= max;
   };
+  if (hoursAhead(config) === 0 && hoursBack(config) === 0) return "daysError";
   if (bad("y_min", "y_max")) return "yError";
   return bad("pv_y_min", "pv_y_max") ? "pvYError" : null;
 }
@@ -242,18 +255,73 @@ function normalizeConfig(config) {
   return merged;
 }
 
-// Hours ahead: "days" wins, the older "hours" option still works
+// Days as a number from 0 on; empty or invalid: null
+function dayCount(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_DAYS) : null;
+}
+
+// Hours ahead: "days" wins (0 allowed since 0.8.0), the older "hours" still works
 function hoursAhead(config) {
-  const days = Number(config.days);
-  if (days > 0) return Math.min(days, MAX_DAYS) * 24;
+  const days = dayCount(config.days);
+  if (days !== null) return days * 24;
   const hours = Number(config.hours);
   return hours > 0 ? hours : DEFAULT_DAYS * 24;
 }
 
-// Points from now to now + the chosen time; a shorter forecast ends earlier
+// Hours back (look back, since 0.8.0): default 1 day
+function hoursBack(config) {
+  return (dayCount(config.history_days) ?? DEFAULT_HISTORY_DAYS) * 24;
+}
+
+// Forecast points from now to now + the chosen time; a shorter forecast ends
+// earlier. The first point is the running 30-minute slot.
 function visiblePoints(forecast, config, now = Date.now()) {
   const end = now + hoursAhead(config) * 3600e3;
+  if (hoursAhead(config) === 0) return [];
   return (forecast || []).map((p) => ({ ...p, ts: Date.parse(p.time) })).filter((p) => p.ts <= end);
+}
+
+// State changes of an entity from the history API (compressed or full
+// format) as [ms, number], invalid states left out
+function historySamples(states, factor = 1) {
+  return (states || [])
+    .map((x) => [
+      (x.lu ?? x.lc ?? Date.parse(x.last_updated ?? x.last_changed) / 1000) * 1000,
+      Number.parseFloat(x.s ?? x.state) * factor,
+    ])
+    .filter(([ts, v]) => Number.isFinite(ts) && Number.isFinite(v));
+}
+
+// Measured values in steps (the value valid at each step) from now - back
+// to now; the step before the first change has no value
+function resample(samples, from, to, step = HISTORY_STEP) {
+  const out = [];
+  let i = -1;
+  for (let ts = Math.ceil(from / step) * step; ts <= to; ts += step) {
+    while (i + 1 < samples.length && samples[i + 1][0] <= ts) i += 1;
+    out.push([ts, i >= 0 ? samples[i][1] : null]);
+  }
+  return out;
+}
+
+// Look back points before now: { ts, h_soc, h_pv }; forecast points from
+// now on. Both together make the chart's x values.
+function historyPoints(soc, pv, config, now = Date.now()) {
+  const back = hoursBack(config) * 3600e3;
+  if (!back) return [];
+  const from = now - back;
+  const socs = resample(soc || [], from, now);
+  const pvs = new Map(resample(pv || [], from, now));
+  return socs
+    .map(([ts, v]) => ({ ts, h_soc: v, h_pv: pvs.get(ts) ?? null }))
+    .filter((p) => p.ts < now && (p.h_soc !== null || p.h_pv !== null));
+}
+
+// W, kW or MW to kW
+function kwFactor(unit) {
+  return { W: 0.001, kW: 1, MW: 1000 }[unit] ?? 0.001;
 }
 
 // Which curves the forecast provides, per section
@@ -266,7 +334,7 @@ function availability(points) {
   return avail;
 }
 
-// Visual editor: title, days, then one section each for battery and PV with
+// Visual editor: title, days back, days ahead, then one section each for battery and PV with
 // a main switch, a colour and switches only for the curves that exist
 function editorSchema(avail, t = TEXT.en) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
@@ -283,7 +351,8 @@ function editorSchema(avail, t = TEXT.en) {
   const curves = (section) => QUANTILES.filter((q) => avail[section][q]).map((q) => toggle(SECTIONS[section].toggle(q)));
   return [
     { name: "title", selector: { text: {} } },
-    { name: "days", selector: { number: { min: 1, max: MAX_DAYS, step: 1, mode: "slider" } } },
+    { name: "history_days", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+    { name: "days", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
     {
       name: "battery_section",
       type: "expandable",
@@ -330,7 +399,7 @@ function legendItems(spec, t) {
     ["battery", `${t.batteryLegend} (%)`],
     ["pv", `${t.pvLegend} (kW)`],
   ]) {
-    const first = spec.series.find((s) => s.section === section);
+    const first = spec.series.find((s) => s.section === section && !s.fillOnly);
     if (first) items.push({ label, color: first.color });
   }
   if (spec.reserve) items.push({ label: t.reserve, color: spec.reserve.color, area: true });
@@ -369,42 +438,65 @@ function reserveArea(cfg, limits) {
   return cfg.soc_basis === "usable" ? [0, usableSoc(reserve, empty)] : [empty, reserve];
 }
 
-// Data columns, series and areas for uPlot. `limits` holds the discharge
-// limit (empty) and the emergency discharge limit (reserve) in %.
-function chartSeries(points, config, avail, colors = {}, limits = {}) {
+// Data columns and series for uPlot. `points` are the forecast points,
+// `history` the measured look back points before now. `limits` holds the
+// discharge limit (empty) and the emergency discharge limit (reserve) in %.
+// Order: battery areas, then the lines (measured solid, forecasts styled).
+function chartSeries(points, config, avail, colors = {}, limits = {}, history = [], now = undefined) {
   const cfg = normalizeConfig(config);
   const usable = cfg.soc_basis === "usable" && typeof limits.empty === "number";
-  const series = [];
+  const reserve = reserveArea(cfg, limits);
+  // the battery area stops at the top of the emergency reserve (agreed 11 Dec 2026)
+  const floor = reserve ? reserve[1] : null;
+  const lines = [];
+  const areas = [];
   for (const section of Object.keys(SECTIONS)) {
     const s = SECTIONS[section];
-    const curves = enabledCurves(cfg, avail, section);
+    if (!cfg[s.master]) continue;
     const color = colorOf(cfg[s.color], colors[section], colors.resolve);
+    const measuredKey = section === "battery" ? "h_soc" : "h_pv";
+    if (history.some((p) => typeof p[measuredKey] === "number")) {
+      lines.push({ key: measuredKey, section, quantile: "measured", scale: s.scale, color, width: LINE_WIDTH });
+      if (section === "battery") areas.push({ key: measuredKey, section, scale: s.scale, color, fillOnly: true, floor });
+    }
+    const curves = enabledCurves(cfg, avail, section);
     const area = areaCurve(curves, section);
     for (const q of curves) {
       const entry = { key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH };
       if (DASH[q]) entry.dash = DASH[q];
-      if (q === area) entry.area = true;
-      series.push(entry);
+      if (q === area) {
+        entry.area = true;
+        areas.push({ key: s.key(q), section, scale: s.scale, color, fillOnly: true, floor });
+      }
+      lines.push(entry);
     }
   }
-  const value = (p, s) => (s.section === "battery" && usable ? usableSoc(p[s.key], limits.empty) : p[s.key]);
-  const data = [points.map((p) => p.ts / 1000), ...series.map((s) => points.map((p) => value(p, s)))];
-  const area = reserveArea(cfg, limits);
-  const battery = series.some((s) => s.section === "battery");
+  const series = [...areas, ...lines];
+  const all = [...history, ...points.filter((p) => !history.length || p.ts > history[history.length - 1].ts)];
+  const value = (p, x) => {
+    let v = p[x.key];
+    if (typeof v !== "number") return null;
+    if (x.section === "battery" && usable) v = usableSoc(v, limits.empty);
+    return x.fillOnly && x.floor !== null ? Math.max(v, x.floor) : v;
+  };
+  const data = [all.map((p) => p.ts / 1000), ...series.map((x) => all.map((p) => value(p, x)))];
+  const battery = lines.some((x) => x.section === "battery");
   return {
     data,
     series,
     yRange: fixedLimits(cfg, "y_min", "y_max"),
-    reserve: area && {
-      range: area,
+    reserve: reserve && {
+      range: reserve,
       color: colorOf(cfg.reserve_color, colorOf(RESERVE_COLOR), colors.resolve),
     },
     usable,
     batteryColor: colorOf(cfg.battery_color, colors.battery, colors.resolve),
     battery,
-    pv: series.some((s) => s.section === "pv"),
+    pv: lines.some((x) => x.section === "pv"),
     pvSide: battery ? "right" : "left",
     pvRange: fixedLimits(cfg, "pv_y_min", "pv_y_max"),
+    now: history.length && hoursAhead(cfg) > 0 ? now / 1000 : null,
+    nowColor: colorOf(NOW_COLOR, THEME_COLORS.red, colors.resolve),
   };
 }
 
@@ -491,6 +583,7 @@ class SimplePvForecastCard extends HTMLElement {
     return {
       entity,
       title: textFor(hass?.language).title,
+      history_days: DEFAULT_HISTORY_DAYS,
       days: DEFAULT_DAYS,
       ...NEW_CARD_AXES,
       pv_y_max: pvMax > 0 ? pvMax : DEFAULT_PV_MAX,
@@ -555,8 +648,11 @@ class SimplePvForecastCard extends HTMLElement {
       legendEl.innerHTML = "";
     };
     if (!this._state) return message(t.notFound);
-    const points = visiblePoints(this._state.attributes.forecast, this._config);
-    if (points.length < 2) return message(t.noData);
+    const now = Date.now();
+    const points = visiblePoints(this._state.attributes.forecast, this._config, now);
+    const measured = this._history(this._state.attributes);
+    const history = historyPoints(measured.soc, measured.pv, this._config, now);
+    if (points.length < 2 && history.length < 2) return message(t.noData);
     let uPlot;
     try {
       uPlot = await loadUplot();
@@ -572,6 +668,8 @@ class SimplePvForecastCard extends HTMLElement {
       availability(points),
       { battery: c.battery, pv: c.pv, resolve: c.resolve },
       { empty: attrs.empty_soc, reserve: attrs.reserve_soc, pvMax: attrs.pv_max_power },
+      history,
+      now,
     );
     if (!spec.series.length) return message(t.nothing);
     legendEl.innerHTML = this._legend(spec, t, c);
@@ -588,6 +686,47 @@ class SimplePvForecastCard extends HTMLElement {
     this._shape = shape;
     this._chart = new uPlot(this._options(spec, t, c), spec.data, chartEl);
     this._observeSize(chartEl);
+  }
+
+  // Measured values for the look back from HA's history, cached for five
+  // minutes. Returns what is there now; draws again once the answer arrives.
+  _history(attrs) {
+    const empty = { soc: [], pv: [] };
+    const back = hoursBack(this._config) * 3600e3;
+    const soc = attrs.soc_entity;
+    const pv = attrs.pv_power_entity;
+    if (!back || !soc || typeof this._hass?.callWS !== "function") return empty;
+    const key = `${soc}|${pv}|${back}`;
+    const cached = this._measured?.key === key ? this._measured : undefined;
+    const now = Date.now();
+    if ((cached && now - cached.at < HISTORY_REFRESH) || this._measuring) return cached || empty;
+    this._measuring = true;
+    this._hass
+      .callWS({
+        type: "history/history_during_period",
+        start_time: new Date(now - back - HISTORY_STEP).toISOString(),
+        entity_ids: [soc, pv].filter(Boolean),
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      })
+      .then((result) => {
+        const unit = this._hass.states[pv]?.attributes?.unit_of_measurement;
+        this._measured = {
+          key,
+          at: Date.now(),
+          soc: historySamples(result?.[soc]),
+          pv: pv ? historySamples(result?.[pv], kwFactor(unit)) : [],
+        };
+      })
+      .catch(() => {
+        this._measured = { key, at: Date.now(), ...empty };
+      })
+      .finally(() => {
+        this._measuring = false;
+        if (this.isConnected !== false) this._render();
+      });
+    return cached || empty;
   }
 
   _colors() {
@@ -625,16 +764,28 @@ class SimplePvForecastCard extends HTMLElement {
 
     const series = [
       { value: (u, v) => (v == null ? "" : fmtFull.format(new Date(v * 1000))) },
-      ...spec.series.map((s) => ({
-        label: curveLabel(s, t),
-        scale: s.scale,
-        stroke: s.color,
-        width: s.width,
-        ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
-        ...(s.area ? { fill: alpha(s.color, 0.18), fillTo: (u) => u.scales["%"].min } : {}),
-        points: { show: false },
-        spanGaps: true,
-      })),
+      ...spec.series.map((s) =>
+        s.fillOnly
+          ? {
+              // area under a battery curve, down to the reserve or the axis
+              label: "",
+              scale: s.scale,
+              stroke: "transparent",
+              width: 0,
+              fill: alpha(s.color, 0.18),
+              fillTo: (u) => s.floor ?? u.scales[s.scale].min,
+              points: { show: false },
+            }
+          : {
+              label: curveLabel(s, t),
+              scale: s.scale,
+              stroke: s.color,
+              width: s.width,
+              ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
+              points: { show: false },
+              spanGaps: true,
+            },
+      ),
     ];
 
     const axes = [
@@ -678,7 +829,10 @@ class SimplePvForecastCard extends HTMLElement {
       width,
       height: HEIGHT,
       legend: { show: false },
-      cursor: { drag: { x: true, y: false, setScale: true }, points: { size: 7 } },
+      cursor: {
+        drag: { x: true, y: false, setScale: true },
+        points: { size: (u, i) => (spec.series[i - 1]?.fillOnly ? 0 : 7) },
+      },
       select: { show: true },
       scales: {
         x: { time: true },
@@ -737,6 +891,18 @@ class SimplePvForecastCard extends HTMLElement {
       ctx.lineTo(x, bbox.top + bbox.height);
       ctx.stroke();
     }
+    // now: red, dashed like the 50 % curve (agreed 11 Dec 2026)
+    if (spec.now !== null) {
+      const x = Math.round(u.valToPos(spec.now, "x", true));
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = spec.nowColor;
+      ctx.lineWidth = LINE_WIDTH * devicePixelRatio;
+      ctx.setLineDash(DASH.p50.map((d) => d * devicePixelRatio));
+      ctx.beginPath();
+      ctx.moveTo(x, bbox.top);
+      ctx.lineTo(x, bbox.top + bbox.height);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -755,7 +921,7 @@ class SimplePvForecastCard extends HTMLElement {
     const rows = [`<b>${esc(fmtFull.format(new Date(u.data[0][idx] * 1000)))}</b>`];
     spec.series.forEach((s, i) => {
       const value = u.data[i + 1][idx];
-      if (value == null) return;
+      if (value == null || s.fillOnly) return;
       const pv = s.section === "pv";
       const label = curveLabel(s, t);
       rows.push(`${esc(label)}: ${esc(number.format(value))} ${pv ? "kW" : "%"}`);
@@ -820,10 +986,10 @@ class SimplePvForecastCardEditor extends HTMLElement {
     const attrs = this._hass.states[entityId]?.attributes || {};
     const forecast = attrs.forecast || [];
     this._form.hass = this._hass;
-    this._form.data = { days: DEFAULT_DAYS, ...DEFAULTS, ...this._config };
+    this._form.data = { history_days: DEFAULT_HISTORY_DAYS, days: DEFAULT_DAYS, ...DEFAULTS, ...this._config };
     this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
-      ({ days: t.days, title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
+      ({ title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
     const error = validateConfig(this._config);
     this._error.textContent = error ? t[error] : "";
     this._error.style.display = error ? "" : "none";
@@ -838,6 +1004,11 @@ SimplePvForecastCard.logic = {
   axisRange,
   NEW_CARD_AXES,
   hoursAhead,
+  hoursBack,
+  historySamples,
+  resample,
+  historyPoints,
+  kwFactor,
   visiblePoints,
   availability,
   editorSchema,
