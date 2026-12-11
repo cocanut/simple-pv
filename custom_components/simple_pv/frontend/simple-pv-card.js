@@ -9,6 +9,11 @@ const TEXT = {
     photovoltaics: "Photovoltaics",
     pv: "PV",
     soc: "State of charge",
+    batteryLegend: "Battery",
+    pvLegend: "Photovoltaics",
+    p10: "cautious",
+    p50: "medium",
+    p90: "optimistic",
     noData: "No forecast yet",
     nothing: "Nothing selected",
     notFound: "Entity not found",
@@ -19,9 +24,9 @@ const TEXT = {
     titleField: "Title",
     show_battery: "Show battery",
     battery_color: "Colour of the battery curves",
-    show_p10: "Forecast cautious 10%",
-    show_p50: "Forecast realistic 50%",
-    show_p90: "Forecast optimistic 90%",
+    show_p10: "Forecast cautious (90% certainty)",
+    show_p50: "Forecast medium (50% certainty)",
+    show_p90: "Forecast optimistic (10% certainty)",
     soc_basis: "Curves refer to",
     basis_real: "State of charge (inverter)",
     basis_usable: "Usable state of charge (SimplePV)",
@@ -31,9 +36,9 @@ const TEXT = {
     y_max: "Y-axis maximum (%), empty = automatic",
     show_pv: "Show PV forecast",
     pv_color: "Colour of the PV curves",
-    show_pv_p10: "Forecast cautious 10%",
-    show_pv_p50: "Forecast realistic 50%",
-    show_pv_p90: "Forecast optimistic 90%",
+    show_pv_p10: "Forecast cautious (90% certainty)",
+    show_pv_p50: "Forecast medium (50% certainty)",
+    show_pv_p90: "Forecast optimistic (10% certainty)",
     yError: "The minimum must be below the maximum. The card scales the axis automatically until then.",
     pv_y_min: "Y-axis minimum (kW), empty = automatic",
     pv_y_max: "Y-axis maximum (kW), empty = automatic",
@@ -45,6 +50,11 @@ const TEXT = {
     photovoltaics: "Photovoltaik",
     pv: "PV",
     soc: "Ladezustand",
+    batteryLegend: "Batterie",
+    pvLegend: "Photovoltaik",
+    p10: "vorsichtig",
+    p50: "mittel",
+    p90: "optimistisch",
     noData: "Noch keine Prognose",
     nothing: "Nichts ausgewählt",
     notFound: "Entität nicht gefunden",
@@ -55,9 +65,9 @@ const TEXT = {
     titleField: "Titel",
     show_battery: "Batterie anzeigen",
     battery_color: "Farbe der Batterie-Kurven",
-    show_p10: "Prognose vorsichtig 10%",
-    show_p50: "Prognose realistisch 50%",
-    show_p90: "Prognose optimistisch 90%",
+    show_p10: "Prognose vorsichtig (90 % Sicherheit)",
+    show_p50: "Prognose mittel (50 % Sicherheit)",
+    show_p90: "Prognose optimistisch (10 % Sicherheit)",
     soc_basis: "Kurven beziehen sich auf",
     basis_real: "Ladezustand (Wechselrichter)",
     basis_usable: "Nutzbaren Ladezustand (SimplePV)",
@@ -67,9 +77,9 @@ const TEXT = {
     y_max: "Y-Achse Maximum (%), leer = automatisch",
     show_pv: "PV-Prognose anzeigen",
     pv_color: "Farbe der PV-Kurven",
-    show_pv_p10: "Prognose vorsichtig 10%",
-    show_pv_p50: "Prognose realistisch 50%",
-    show_pv_p90: "Prognose optimistisch 90%",
+    show_pv_p10: "Prognose vorsichtig (90 % Sicherheit)",
+    show_pv_p50: "Prognose mittel (50 % Sicherheit)",
+    show_pv_p90: "Prognose optimistisch (10 % Sicherheit)",
     yError: "Das Minimum muss kleiner als das Maximum sein. Bis dahin skaliert die Karte die Achse automatisch.",
     pv_y_min: "Y-Achse Minimum (kW), leer = automatisch",
     pv_y_max: "Y-Achse Maximum (kW), leer = automatisch",
@@ -313,10 +323,29 @@ function editorSchema(avail, t = TEXT.en) {
   ];
 }
 
+// Legend: one entry per section shown, plus the reserve area
+function legendItems(spec, t) {
+  const items = [];
+  for (const [section, label] of [
+    ["battery", `${t.batteryLegend} (%)`],
+    ["pv", `${t.pvLegend} (kW)`],
+  ]) {
+    const first = spec.series.find((s) => s.section === section);
+    if (first) items.push({ label, color: first.color });
+  }
+  if (spec.reserve) items.push({ label: t.reserve, color: spec.reserve.color, area: true });
+  return items;
+}
+
 // Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
 const LINE_WIDTH = 1.5;
-const DASH = { p10: undefined, p50: [6, 4], p90: [1.5, 3] };
-const LEGEND_STYLE = { p10: "solid", p50: "dashed", p90: "dotted" };
+// dash lengths in px: variant C, chosen 11 Dec 2026
+const DASH = { p10: undefined, p50: [10, 8], p90: [1.5, 7] };
+
+// Name of a curve in the tooltip, e.g. "Batterie, vorsichtig" (agreed 11 Dec 2026)
+function curveLabel(s, t) {
+  return `${s.section === "pv" ? t.pvLegend : t.batteryLegend}, ${t[s.quantile]}`;
+}
 
 // Curves of one section that are switched on and available, low to high
 function enabledCurves(cfg, avail, section) {
@@ -498,8 +527,6 @@ class SimplePvForecastCard extends HTMLElement {
         .chart { position: relative; padding: 0 8px; min-height: ${HEIGHT}px; }
         .msg { padding: 16px; color: var(--secondary-text-color); }
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
-        .legend .group { display: inline-flex; gap: 10px; align-items: center; }
-        .legend .group::before { display: none; }
         .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
         .legend .area::before { height: 8px; border: none; background: var(--c); opacity: 0.25; }
         .tooltip { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 6px 8px; border-radius: 6px;
@@ -576,22 +603,16 @@ class SimplePvForecastCard extends HTMLElement {
     };
   }
 
-  // One entry per section with a line sample per curve, plus the reserve area
+  // "Batterie (%)" and "Photovoltaik (kW)" without P10/P50/P90: the line
+  // style and the tooltip tell the curves apart (agreed 11 Dec 2026)
   _legend(spec, t, c) {
-    const items = [];
-    for (const [section, label, unit] of [
-      ["battery", spec.usable ? t.usableSoc : t.soc, "%"],
-      ["pv", t.pv, "kW"],
-    ]) {
-      const curves = spec.series.filter((s) => s.section === section);
-      if (!curves.length) continue;
-      const samples = curves
-        .map((s) => `<span style="--c:${s.color};--w:${LINE_WIDTH}px;--s:${LEGEND_STYLE[s.quantile]}">${esc(s.quantile.toUpperCase())}</span>`)
-        .join("");
-      items.push(`<span class="group">${esc(`${label} (${unit})`)}${samples}</span>`);
-    }
-    if (spec.reserve) items.push(`<span class="area" style="--c:${spec.reserve.color}">${esc(t.reserve)}</span>`);
-    return items.join("");
+    return legendItems(spec, t)
+      .map((item) =>
+        item.area
+          ? `<span class="area" style="--c:${item.color}">${esc(item.label)}</span>`
+          : `<span style="--c:${item.color};--w:${LINE_WIDTH}px;--s:solid">${esc(item.label)}</span>`,
+      )
+      .join("");
   }
 
   _options(spec, t, c) {
@@ -605,7 +626,7 @@ class SimplePvForecastCard extends HTMLElement {
     const series = [
       { value: (u, v) => (v == null ? "" : fmtFull.format(new Date(v * 1000))) },
       ...spec.series.map((s) => ({
-        label: `${s.section === "pv" ? t.pv : spec.usable ? t.usableSoc : t.soc} ${s.quantile.toUpperCase()}`,
+        label: curveLabel(s, t),
         scale: s.scale,
         stroke: s.color,
         width: s.width,
@@ -736,7 +757,7 @@ class SimplePvForecastCard extends HTMLElement {
       const value = u.data[i + 1][idx];
       if (value == null) return;
       const pv = s.section === "pv";
-      const label = `${pv ? t.pv : spec.usable ? t.usableSoc : t.soc} ${s.quantile.toUpperCase()}`;
+      const label = curveLabel(s, t);
       rows.push(`${esc(label)}: ${esc(number.format(value))} ${pv ? "kW" : "%"}`);
     });
     tip.innerHTML = rows.join("<br>");
@@ -824,6 +845,8 @@ SimplePvForecastCard.logic = {
   enabledCurves,
   areaCurve,
   DASH,
+  curveLabel,
+  legendItems,
   colorOf,
   usableSoc,
   THEME_COLORS,
