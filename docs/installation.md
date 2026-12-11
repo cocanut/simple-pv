@@ -56,12 +56,35 @@ you delete the integration.
 
 ## What you get
 
-Two devices:
+Three devices, plus one per surplus load:
 
 | Device | Entities |
 | --- | --- |
-| *SimplePV battery* | Full at, Empty at (at the current power) |
+| *SimplePV battery* | Full at, Empty at (at the current power), Usable state of charge |
 | *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge; the 30-minute curves and PV forecast as attribute), Inputs (diagnostic) |
+| *SimplePV surplus control* | Free power, and the central settings of the surplus control |
+| one per surplus load | Mode, Priority, Rated power, Learn rated power, Running threshold, Minimum run time, Minimum pause, Switch-on recommendation, Reason |
+
+## Surplus loads
+
+Devices that should run on PV surplus (immersion heater, electric heater)
+are added one by one with **Settings → Devices & services → SimplePV → Add
+surplus load**:
+
+1. Give the load a name, choose its switch and, if there is one, its power
+   sensor. Without a power sensor SimplePV counts the rated power while the
+   switch is on.
+2. Check priority (1 = most important) and rated power. With a power sensor
+   the rated power is learned while the load runs.
+3. Leave the mode on **Manual** at first. SimplePV then only shows a
+   recommendation and a reason and never switches, so it can run next to
+   another control. Switch the mode to **Automatic** on the load's device
+   page once the other control is off.
+
+Adding, renaming or removing a load reloads the integration; changing a
+load's values does not. The central values (buffer, delays, limits,
+prioritization) are on the device *SimplePV surplus control*. See
+[settings.md](settings.md#surplus-control).
 
 ## Settings
 

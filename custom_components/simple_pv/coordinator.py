@@ -40,6 +40,8 @@ from .const import (
     CONF_FORECAST_P10,
     CONF_FORECAST_P50,
     CONF_FORECAST_P90,
+    CONF_GRID_EXPORT_POWER,
+    CONF_GRID_IMPORT_POWER,
     CURVE_FACTORS,
     DEFAULT_SETTINGS,
     DOMAIN,
@@ -59,10 +61,13 @@ from .core.forecast import (
     reserve_today,
     simulate,
     surely_full,
+    usable_soc,
 )
 from .core.load_profile import hourly_profile
 from .core.models import SLOT, Battery, ForecastSlot, LoadModel, Quantile
+from .core.surplus import Inputs
 from .forecast_source import async_read_forecast, fill_gaps, merge_quantiles
+from .surplus_control import LoadStatus, SurplusRunner
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -119,6 +124,9 @@ class ForecastData:
     profile_w: dict[int, float] = field(default_factory=dict)
     problems: dict[str, Problem] = field(default_factory=dict)
     hints: dict[str, Hint] = field(default_factory=dict)
+    # surplus control: free power in W and the state of each load
+    free_w: float | None = None
+    loads: dict[str, LoadStatus] = field(default_factory=dict)
 
 
 @dataclass
@@ -167,11 +175,18 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self._last_slots: list[ForecastSlot] = []
         self._last_slots_at: datetime | None = None
         self._surely_full = _Debounce(SURELY_FULL_ON_DELAY, SURELY_FULL_OFF_DELAY)
+        self.surplus = SurplusRunner(hass, entry)
 
     @property
     def config(self) -> dict[str, Any]:
         """Answers of the setup wizard, changed by "Configure"."""
         return {**self.config_entry.data, **self.config_entry.options}
+
+    def sync_entry_settings(self) -> None:
+        """Take over wizard settings changed by "Configure"."""
+        for setting, key in ENTRY_SETTINGS.items():
+            if (value := self.config.get(key)) is not None:
+                self.settings[setting] = float(value)
 
     async def async_set_setting(self, key: Setting, value: Any) -> None:
         """Change a setting from a number or select entity and recalculate.
@@ -328,6 +343,32 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
     async def _async_calculate(self) -> ForecastData:
         now = dt_util.now()
         problems: dict[str, Problem] = {}
+        data = await self._async_forecast(now, problems)
+        inputs = Inputs(
+            export_w=self._power_w(CONF_GRID_EXPORT_POWER, problems),
+            import_w=self._power_w(CONF_GRID_IMPORT_POWER, problems),
+            charge_w=self._power_w(CONF_BATTERY_CHARGE_POWER, problems),
+            discharge_w=self._power_w(CONF_BATTERY_DISCHARGE_POWER, problems),
+            surely_full=bool(data.surely_full),
+        )
+        data.free_w = await self.surplus.async_step(now, inputs, self.settings)
+        data.loads = dict(self.surplus.status)
+        return data
+
+    async def async_sunset(self) -> None:
+        """Sunset: switch off the loads in mode auto."""
+        await self.surplus.async_sunset()
+        if self.data is not None:
+            self.data.loads = dict(self.surplus.status)
+            self.async_update_listeners()
+
+    def _power_w(self, key: str, problems: dict[str, Problem]) -> float | None:
+        kw = self._power_kw(key, problems)
+        return None if kw is None else kw * 1000
+
+    async def _async_forecast(
+        self, now: datetime, problems: dict[str, Problem]
+    ) -> ForecastData:
         await self._async_load_profile(now)
         if not self._profile_ok:
             problems[self.config[CONF_CONSUMPTION_POWER]] = Problem.NO_STATISTICS
@@ -362,10 +403,11 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         data.reserve_today = reserve_today(
             slots, now, soc, battery, control_load, quantile
         )
+        # with a discharge limit, "full" refers to the usable state of charge
         raw_full = surely_full(
             data.reserve_today,
             self._setting(Setting.RESERVE_BUFFER),
-            soc,
+            usable_soc(soc, self._setting(Setting.EMPTY_SOC)),
             currently_on=self._surely_full.state,
             full_soc=full_soc,
             hysteresis=self._setting(Setting.RESERVE_HYSTERESIS),

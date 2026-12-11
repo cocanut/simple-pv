@@ -5,18 +5,37 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from homeassistant.components.number import (
+    NumberEntity,
     NumberEntityDescription,
     NumberMode,
     RestoreNumber,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfEnergy,
+    UnitOfPower,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN, ENTRY_SETTINGS, Group, Setting
+from .const import (
+    CONF_LOAD_MIN_PAUSE,
+    CONF_LOAD_MIN_RUN,
+    CONF_LOAD_PRIORITY,
+    CONF_LOAD_RATED,
+    CONF_LOAD_THRESHOLD,
+    DOMAIN,
+    ENTRY_SETTINGS,
+    Group,
+    Setting,
+)
 from .coordinator import SimplePvConfigEntry, SimplePvCoordinator
-from .entity import SimplePvEntity
+from .entity import LoadEntity, SimplePvEntity
+from .surplus_control import load_subentries
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -168,6 +187,65 @@ NUMBERS: tuple[SettingDescription, ...] = (
         native_step=1,
         native_unit_of_measurement=PERCENTAGE,
     ),
+    *(
+        SettingDescription(
+            key=setting,
+            setting=setting,
+            group=Group.SURPLUS,
+            native_min_value=minimum,
+            native_max_value=maximum,
+            native_step=step,
+            native_unit_of_measurement=unit,
+        )
+        for setting, minimum, maximum, step, unit in (
+            (Setting.SURPLUS_ON_BUFFER, 0, 5000, 10, UnitOfPower.WATT),
+            (Setting.SURPLUS_ON_DELAY, 0, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_ON_INTERVAL, 0, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_SWITCH_INTERVAL, 1, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_DISCHARGE_LIMIT, 0, 5000, 10, UnitOfPower.WATT),
+            (Setting.SURPLUS_DISCHARGE_DELAY, 0, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_IMPORT_LIMIT, 0, 5000, 10, UnitOfPower.WATT),
+            (Setting.SURPLUS_IMPORT_DELAY, 0, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_LOW, 0, 5000, 10, UnitOfPower.WATT),
+            (Setting.SURPLUS_LOW_DELAY, 0, 60, 1, UnitOfTime.MINUTES),
+            (Setting.SURPLUS_SMART_DELAY, 0, 60, 1, UnitOfTime.MINUTES),
+        )
+    ),
+)
+
+# Settings of each surplus load, stored in its subentry
+LOAD_NUMBERS: tuple[NumberEntityDescription, ...] = (
+    NumberEntityDescription(
+        key=CONF_LOAD_PRIORITY, native_min_value=1, native_max_value=99, native_step=1
+    ),
+    NumberEntityDescription(
+        key=CONF_LOAD_RATED,
+        native_min_value=0,
+        native_max_value=50000,
+        native_step=10,
+        native_unit_of_measurement=UnitOfPower.WATT,
+    ),
+    NumberEntityDescription(
+        key=CONF_LOAD_THRESHOLD,
+        native_min_value=0,
+        native_max_value=5000,
+        native_step=10,
+        native_unit_of_measurement=UnitOfPower.WATT,
+    ),
+    NumberEntityDescription(
+        key=CONF_LOAD_MIN_RUN,
+        native_min_value=0,
+        native_max_value=240,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+    ),
+    NumberEntityDescription(
+        key=CONF_LOAD_MIN_PAUSE,
+        native_min_value=0,
+        native_max_value=240,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+    ),
 )
 
 
@@ -179,6 +257,11 @@ async def async_setup_entry(
     """Add the setting numbers."""
     coordinator = entry.runtime_data
     async_add_entities(SettingNumber(coordinator, d) for d in NUMBERS)
+    for sid, subentry in load_subentries(entry).items():
+        async_add_entities(
+            (LoadNumber(coordinator, subentry, d) for d in LOAD_NUMBERS),
+            config_subentry_id=sid,
+        )
 
 
 class SettingNumber(SimplePvEntity, RestoreNumber):
@@ -229,3 +312,31 @@ class SettingNumber(SimplePvEntity, RestoreNumber):
             )
         await self.coordinator.async_set_setting(setting, value)
         self.async_write_ha_state()
+
+
+class LoadNumber(LoadEntity, NumberEntity):
+    """A setting of one surplus load."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self,
+        coordinator: SimplePvCoordinator,
+        subentry: ConfigSubentry,
+        description: NumberEntityDescription,
+    ) -> None:
+        """Bind the description."""
+        super().__init__(coordinator, subentry, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float:
+        """Return the stored value (a learned rated power included)."""
+        return float(self.conf[self.entity_description.key])
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Store the value in the load's settings."""
+        key = self.entity_description.key
+        stored = int(value) if key == CONF_LOAD_PRIORITY else value
+        await self.async_set_conf(key, stored)

@@ -20,11 +20,11 @@
           "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
           "battery_min_soc": "Ladezustand (bezogen auf die Gesamtkapazität), bei dem dein Wechselrichter im Alltag das Entladen stoppt, inklusive Notstrom-Reserve. Beispiel Growatt ARK: Das BMS behält immer 10 %, mit 9 % Notstrom-Reserve darüber trägst du 19 % ein. Darunter sinkt die Prognose nie.",
           "battery_empty_soc": "Ladezustand, den die Batterie immer behält (Growatt ARK: 10 %). Höchstens so hoch wie die Notstrom-Entladegrenze. Hier beginnt der nutzbare Ladezustand bei 0 %.",
-          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
-          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
-          "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
-          "grid_export_power": "Leistung ins Netz, in W oder kW.",
-          "consumption_power": "Leistung in W oder kW. Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
+          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null. Zählt als Überschuss, solange die Batterie heute sicher voll wird.",
+          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null. Die Überschuss-Steuerung schaltet Lasten ab, wenn sie über der Grenze bleibt.",
+          "grid_import_power": "Leistung aus dem Netz, in W oder kW. Die Überschuss-Steuerung schaltet Lasten ab, wenn sie über der Grenze bleibt.",
+          "grid_export_power": "Leistung ins Netz, in W oder kW. Das ist der Überschuss, den die Überschuss-Lasten nutzen.",
+          "consumption_power": "Leistung in W oder kW des Hauses ohne die Lasten, die SimplePV schaltet (oder des ganzen Hauses, wenn es so einen Sensor nicht gibt). Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
         }
       },
       "forecast": {
@@ -73,11 +73,11 @@
           "battery_capacity": "Nennkapazität in kWh, auf die sich der Ladezustand bezieht, zum Beispiel 10,24 kWh bei vier Growatt-ARK-Modulen.",
           "battery_min_soc": "Ladezustand (bezogen auf die Gesamtkapazität), bei dem dein Wechselrichter im Alltag das Entladen stoppt, inklusive Notstrom-Reserve. Beispiel Growatt ARK: Das BMS behält immer 10 %, mit 9 % Notstrom-Reserve darüber trägst du 19 % ein. Darunter sinkt die Prognose nie.",
           "battery_empty_soc": "Ladezustand, den die Batterie immer behält (Growatt ARK: 10 %). Höchstens so hoch wie die Notstrom-Entladegrenze. Hier beginnt der nutzbare Ladezustand bei 0 %.",
-          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null.",
-          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null.",
-          "grid_import_power": "Leistung aus dem Netz, in W oder kW.",
-          "grid_export_power": "Leistung ins Netz, in W oder kW.",
-          "consumption_power": "Leistung in W oder kW. Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
+          "battery_charge_power": "Leistung in die Batterie, in W oder kW. Beim Entladen null. Zählt als Überschuss, solange die Batterie heute sicher voll wird.",
+          "battery_discharge_power": "Leistung aus der Batterie, in W oder kW. Beim Laden null. Die Überschuss-Steuerung schaltet Lasten ab, wenn sie über der Grenze bleibt.",
+          "grid_import_power": "Leistung aus dem Netz, in W oder kW. Die Überschuss-Steuerung schaltet Lasten ab, wenn sie über der Grenze bleibt.",
+          "grid_export_power": "Leistung ins Netz, in W oder kW. Das ist der Überschuss, den die Überschuss-Lasten nutzen.",
+          "consumption_power": "Leistung in W oder kW des Hauses ohne die Lasten, die SimplePV schaltet (oder des ganzen Hauses, wenn es so einen Sensor nicht gibt). Daraus lernt die Integration das Lastprofil (Stundenmittel der letzten 14 Tage)."
         }
       },
       "forecast": {
@@ -156,6 +156,28 @@
             "name": "Hinweise"
           }
         }
+      },
+      "free_power": {
+        "name": "Freie Leistung"
+      },
+      "reason": {
+        "name": "Grund",
+        "state": {
+          "running": "Läuft mit Überschuss",
+          "switch_on": "Einschalten",
+          "idle": "An, nimmt keine Leistung",
+          "not_enough": "Zu wenig Überschuss",
+          "waiting": "Überschuss reicht, Verzögerung läuft",
+          "priority": "Wichtigere Last zuerst",
+          "pause": "Mindestpause",
+          "interval": "Wartet auf Mindestabstand",
+          "min_run": "Zu wenig Überschuss, Mindestlaufzeit",
+          "too_little": "Aus: zu wenig Überschuss",
+          "battery": "Aus: Batterie entlädt",
+          "grid": "Aus: Netzbezug",
+          "no_data": "Keine Messwerte",
+          "sunset": "Aus: Sonnenuntergang"
+        }
       }
     },
     "binary_sensor": {
@@ -164,6 +186,9 @@
       },
       "battery_full_tomorrow": {
         "name": "Batterie wird morgen voll"
+      },
+      "recommended": {
+        "name": "Einschalt-Empfehlung"
       }
     },
     "number": {
@@ -214,6 +239,54 @@
       },
       "pv_max_power": {
         "name": "Max. PV-Leistung"
+      },
+      "surplus_on_buffer": {
+        "name": "Einschalt-Puffer"
+      },
+      "surplus_on_delay": {
+        "name": "Einschalt-Verzögerung"
+      },
+      "surplus_on_interval": {
+        "name": "Einschalten höchstens alle"
+      },
+      "surplus_switch_interval": {
+        "name": "Mindestabstand zwischen Schaltungen"
+      },
+      "surplus_discharge_limit": {
+        "name": "Aus bei Batterie-Entladung über"
+      },
+      "surplus_discharge_delay": {
+        "name": "Aus bei Batterie-Entladung nach"
+      },
+      "surplus_import_limit": {
+        "name": "Aus bei Netzbezug über"
+      },
+      "surplus_import_delay": {
+        "name": "Aus bei Netzbezug nach"
+      },
+      "surplus_low": {
+        "name": "Aus bei freier Leistung unter"
+      },
+      "surplus_low_delay": {
+        "name": "Aus bei zu wenig freier Leistung nach"
+      },
+      "surplus_smart_delay": {
+        "name": "Priorisierung intelligent Einschalt-Verzögerung"
+      },
+      "priority": {
+        "name": "Priorität"
+      },
+      "rated_power": {
+        "name": "Nennleistung"
+      },
+      "run_threshold": {
+        "name": "Läuft-Schwelle"
+      },
+      "min_run": {
+        "name": "Mindestlaufzeit"
+      },
+      "min_pause": {
+        "name": "Mindestpause"
       }
     },
     "select": {
@@ -224,6 +297,25 @@
           "p50": "Mittel (P50)",
           "p90": "Optimistisch (P90)"
         }
+      },
+      "surplus_strategy": {
+        "name": "Priorisierung",
+        "state": {
+          "strict": "Streng",
+          "smart": "Intelligent"
+        }
+      },
+      "mode": {
+        "name": "Betriebsart",
+        "state": {
+          "manual": "Manuell",
+          "auto": "Automatisch"
+        }
+      }
+    },
+    "switch": {
+      "learn_rated_power": {
+        "name": "Nennleistung lernen"
       }
     }
   },
@@ -233,11 +325,114 @@
     },
     "forecast": {
       "name": "{name} Prognose"
+    },
+    "surplus": {
+      "name": "{name} Überschuss-Steuerung"
     }
   },
   "exceptions": {
     "empty_above_reserve": {
       "message": "Die Entladegrenze darf nicht über der Notstrom-Entladegrenze liegen."
+    }
+  },
+  "config_subentries": {
+    "surplus_load": {
+      "entry_type": "Überschuss-Last",
+      "initiate_flow": {
+        "user": "Überschuss-Last hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Überschuss-Last hinzufügen",
+          "description": "Ein Gerät, das mit PV-Überschuss läuft, zum Beispiel ein Heizstab oder eine Stromheizung. SimplePV schaltet es ein, wenn genug Überschuss übrig ist, und wieder aus, wenn die Batterie entlädt, Strom aus dem Netz kommt oder der Überschuss zu klein wird. In der Betriebsart „Manuell“ zeigt SimplePV nur eine Empfehlung und schaltet nie.",
+          "data": {
+            "name": "Name",
+            "switch": "Schalter",
+            "power_sensor": "Leistungssensor",
+            "priority": "Priorität",
+            "rated_power": "Nennleistung",
+            "mode": "Betriebsart",
+            "run_threshold": "Läuft-Schwelle"
+          },
+          "data_description": {
+            "name": "Name des Geräts, zum Beispiel „Heizstab“. Seine Entitäten heißen danach.",
+            "switch": "Schalter oder smarte Steckdose, die das Gerät ein- und ausschaltet.",
+            "power_sensor": "Optional: Sensor, der die Leistung des Geräts misst (W oder kW). Ohne ihn rechnet SimplePV mit der Nennleistung, solange der Schalter an ist.",
+            "priority": "1 ist die wichtigste Last: Sie bekommt den Überschuss zuerst und wird zuletzt abgeschaltet. Bei gleicher Priorität kommt die zuerst hinzugefügte Last zuerst.",
+            "rated_power": "Leistung, die das Gerät im Betrieb zieht. Es wird erst eingeschaltet, wenn so viel Überschuss plus Einschalt-Puffer frei ist.",
+            "mode": "Manuell: SimplePV schaltet nie, sondern zeigt nur Empfehlung und Grund. Automatisch: SimplePV schaltet das Gerät.",
+            "run_threshold": "Ab dieser gemessenen Leistung gilt das Gerät als laufend. Darunter ist es trotz eingeschaltetem Schalter im Leerlauf (zum Beispiel hat der Thermostat abgeschaltet). Nur mit Leistungssensor."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Erweitert",
+              "description": "Werte, die du selten ändern musst.",
+              "data": {
+                "learn_rated_power": "Nennleistung lernen",
+                "min_run": "Mindestlaufzeit",
+                "min_pause": "Mindestpause"
+              },
+              "data_description": {
+                "learn_rated_power": "Übernimmt die typische gemessene Leistung (Median der letzten Stunde im Betrieb) als Nennleistung. Braucht einen Leistungssensor.",
+                "min_run": "Nach dem Einschalten läuft das Gerät mindestens so lange weiter, auch wenn der Überschuss zu klein wird. Bei Batterie-Entladung oder Netzbezug wird es trotzdem sofort abgeschaltet.",
+                "min_pause": "Nach dem Ausschalten bleibt das Gerät mindestens so lange aus."
+              }
+            }
+          }
+        },
+        "reconfigure": {
+          "title": "Überschuss-Last ändern",
+          "description": "Ein Gerät, das mit PV-Überschuss läuft, zum Beispiel ein Heizstab oder eine Stromheizung. SimplePV schaltet es ein, wenn genug Überschuss übrig ist, und wieder aus, wenn die Batterie entlädt, Strom aus dem Netz kommt oder der Überschuss zu klein wird. In der Betriebsart „Manuell“ zeigt SimplePV nur eine Empfehlung und schaltet nie.",
+          "data": {
+            "name": "Name",
+            "switch": "Schalter",
+            "power_sensor": "Leistungssensor",
+            "priority": "Priorität",
+            "rated_power": "Nennleistung",
+            "mode": "Betriebsart",
+            "run_threshold": "Läuft-Schwelle"
+          },
+          "data_description": {
+            "name": "Name des Geräts, zum Beispiel „Heizstab“. Seine Entitäten heißen danach.",
+            "switch": "Schalter oder smarte Steckdose, die das Gerät ein- und ausschaltet.",
+            "power_sensor": "Optional: Sensor, der die Leistung des Geräts misst (W oder kW). Ohne ihn rechnet SimplePV mit der Nennleistung, solange der Schalter an ist.",
+            "priority": "1 ist die wichtigste Last: Sie bekommt den Überschuss zuerst und wird zuletzt abgeschaltet. Bei gleicher Priorität kommt die zuerst hinzugefügte Last zuerst.",
+            "rated_power": "Leistung, die das Gerät im Betrieb zieht. Es wird erst eingeschaltet, wenn so viel Überschuss plus Einschalt-Puffer frei ist.",
+            "mode": "Manuell: SimplePV schaltet nie, sondern zeigt nur Empfehlung und Grund. Automatisch: SimplePV schaltet das Gerät.",
+            "run_threshold": "Ab dieser gemessenen Leistung gilt das Gerät als laufend. Darunter ist es trotz eingeschaltetem Schalter im Leerlauf (zum Beispiel hat der Thermostat abgeschaltet). Nur mit Leistungssensor."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Erweitert",
+              "description": "Werte, die du selten ändern musst.",
+              "data": {
+                "learn_rated_power": "Nennleistung lernen",
+                "min_run": "Mindestlaufzeit",
+                "min_pause": "Mindestpause"
+              },
+              "data_description": {
+                "learn_rated_power": "Übernimmt die typische gemessene Leistung (Median der letzten Stunde im Betrieb) als Nennleistung. Braucht einen Leistungssensor.",
+                "min_run": "Nach dem Einschalten läuft das Gerät mindestens so lange weiter, auch wenn der Überschuss zu klein wird. Bei Batterie-Entladung oder Netzbezug wird es trotzdem sofort abgeschaltet.",
+                "min_pause": "Nach dem Ausschalten bleibt das Gerät mindestens so lange aus."
+              }
+            }
+          }
+        }
+      },
+      "error": {
+        "switch_taken": "Dieser Schalter gehört schon zu einer anderen Überschuss-Last."
+      },
+      "abort": {
+        "reconfigure_successful": "Die Überschuss-Last wurde geändert."
+      }
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "manual": "Manuell",
+        "auto": "Automatisch"
+      }
     }
   }
 }

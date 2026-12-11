@@ -37,6 +37,30 @@ CONF_FORECAST_P90: Final = "forecast_p90"
 # Highest PV power of the system: top of the card's kW axis
 CONF_PV_MAX_POWER: Final = "pv_max_power"
 
+# Surplus loads: one config subentry per load ("Add surplus load")
+SUBENTRY_LOAD: Final = "surplus_load"
+CONF_LOAD_SWITCH: Final = "switch"
+CONF_LOAD_POWER: Final = "power_sensor"
+CONF_LOAD_PRIORITY: Final = "priority"
+CONF_LOAD_RATED: Final = "rated_power"
+CONF_LOAD_LEARN: Final = "learn_rated_power"
+CONF_LOAD_MODE: Final = "mode"
+CONF_LOAD_MIN_RUN: Final = "min_run"
+CONF_LOAD_MIN_PAUSE: Final = "min_pause"
+CONF_LOAD_THRESHOLD: Final = "run_threshold"
+LOAD_MODES: Final = ("manual", "auto")
+# Defaults agreed 11 Dec 2026: manual until the YAML package is switched off
+LOAD_DEFAULTS: Final[dict[str, Any]] = {
+    CONF_LOAD_RATED: 2000.0,
+    CONF_LOAD_LEARN: True,
+    CONF_LOAD_MODE: "manual",
+    CONF_LOAD_MIN_RUN: 10.0,
+    CONF_LOAD_MIN_PAUSE: 5.0,
+    CONF_LOAD_THRESHOLD: 100.0,
+}
+# Measurements kept for learning the rated power (one per minute)
+LEARN_SAMPLES: Final = 60
+
 # Integrations whose sensors SimplePV can read a forecast from
 FORECAST_INTEGRATIONS: Final = (
     "solcast_solar",
@@ -66,6 +90,7 @@ class Group(StrEnum):
 
     BATTERY = "battery"
     FORECAST = "forecast"
+    SURPLUS = "surplus"
 
 
 class Setting(StrEnum):
@@ -88,6 +113,19 @@ class Setting(StrEnum):
     MIN_SOC = "battery_min_soc"
     EMPTY_SOC = "battery_empty_soc"
     PV_MAX_POWER = "pv_max_power"
+    # surplus control (central)
+    SURPLUS_ON_BUFFER = "surplus_on_buffer"
+    SURPLUS_ON_DELAY = "surplus_on_delay"
+    SURPLUS_ON_INTERVAL = "surplus_on_interval"
+    SURPLUS_SWITCH_INTERVAL = "surplus_switch_interval"
+    SURPLUS_DISCHARGE_LIMIT = "surplus_discharge_limit"
+    SURPLUS_DISCHARGE_DELAY = "surplus_discharge_delay"
+    SURPLUS_IMPORT_LIMIT = "surplus_import_limit"
+    SURPLUS_IMPORT_DELAY = "surplus_import_delay"
+    SURPLUS_LOW = "surplus_low"
+    SURPLUS_LOW_DELAY = "surplus_low_delay"
+    SURPLUS_STRATEGY = "surplus_strategy"
+    SURPLUS_SMART_DELAY = "surplus_smart_delay"
 
 
 DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
@@ -107,6 +145,18 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.MIN_SOC: 0.0,
     Setting.EMPTY_SOC: 0.0,
     Setting.PV_MAX_POWER: 10.0,
+    Setting.SURPLUS_ON_BUFFER: 200.0,
+    Setting.SURPLUS_ON_DELAY: 3.0,
+    Setting.SURPLUS_ON_INTERVAL: 3.0,
+    Setting.SURPLUS_SWITCH_INTERVAL: 1.0,
+    Setting.SURPLUS_DISCHARGE_LIMIT: 100.0,
+    Setting.SURPLUS_DISCHARGE_DELAY: 1.0,
+    Setting.SURPLUS_IMPORT_LIMIT: 100.0,
+    Setting.SURPLUS_IMPORT_DELAY: 1.0,
+    Setting.SURPLUS_LOW: 50.0,
+    Setting.SURPLUS_LOW_DELAY: 3.0,
+    Setting.SURPLUS_STRATEGY: "strict",
+    Setting.SURPLUS_SMART_DELAY: 5.0,
 }
 
 # Settings that come from the setup wizard: stored in the config entry, so

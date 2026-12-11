@@ -10,9 +10,10 @@ A Home Assistant integration that uses your solar power as well as possible:
   machine or dryer so they run on solar power, and learns how much energy each
   program needs.
 
-> **Status:** early development. Version 0.1 contains the battery forecast and
-> its dashboard card. It reads values only and switches nothing. The surplus
-> control and the appliance traffic light follow.
+> **Status:** early development. Contains the battery forecast with its
+> dashboard card and the surplus control. Surplus loads start in mode
+> *Manual*: SimplePV only recommends and switches nothing until you set a
+> load to *Automatic*. The appliance traffic light follows.
 
 ## Requirements
 
@@ -33,6 +34,8 @@ Via the Home Assistant Marketplace (HACS) as a custom repository, see
 - `tests/core/`: the calculations (forecast, traffic light, learning, surplus
   control), with exact numbers.
 - `tests/test_battery_forecast.py`: the battery forecast entities in a test
+  Home Assistant.
+- `tests/test_surplus_loads.py`: surplus loads and their switching in a test
   Home Assistant.
 - `tests/test_config_flow.py`, `tests/test_translations.py`: setup wizard and
   translations.
