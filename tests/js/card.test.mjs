@@ -99,11 +99,8 @@ test("Test 1: editor order title, days, battery, photovoltaics; no entity picker
   assert.deepEqual([days.selector.number.min, days.selector.number.max], [1, 7]);
 });
 
-test("Test 1: default title is 'Strom Prognose' in German (changed for 0.6.0)", () => {
-  const card = new Card();
-  card.setConfig({});
-  card._hass = { language: "de" };
-  assert.equal(card._config.title ?? card._text().title, "Strom Prognose");
+test("Test 1: a new card is titled 'Strom Prognose' in German (changed for 0.6.0)", () => {
+  assert.equal(Card.getStubConfig({ language: "de", entities: {}, states: {} }).title, "Strom Prognose");
 });
 
 test("Test 2: a section's main switch hides all its curves (and the reserve area)", () => {
@@ -118,7 +115,7 @@ test("Test 2: a section's main switch hides all its curves (and the reserve area
 test("Test 3: one colour per section, also for its area", () => {
   const s = spec({ battery_color: [10, 20, 30], pv_color: [200, 100, 0] });
   for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "rgb(200, 100, 0)" : "rgb(10, 20, 30)");
-  assert.deepEqual(s.bands.map((b) => b.color), ["rgb(10, 20, 30)", "rgb(200, 100, 0)"]);
+  assert.equal(s.series.find((x) => x.area).color, "rgb(10, 20, 30)");
   // no colour chosen: the theme colour
   assert.equal(spec({}).series[0].color, "#039be5");
   assert.equal(L.alpha("rgb(10, 20, 30)", 0.2), "rgba(10, 20, 30,0.2)");
@@ -132,24 +129,6 @@ test("Test 4: switches for P10/P90 only when the forecast provides them, all on 
   assert.deepEqual(keys(spec({})), ["p10", "p50", "p90", "pv_p10", "pv_p50", "pv_p90"]);
 });
 
-test("Test 5: one curve = line only, two = area between them, three = area P10 to P90", () => {
-  assert.equal(L.bandFor(["p50"]), null);
-  assert.deepEqual(plain(L.bandFor(["p10", "p50"])), ["p50", "p10"]);
-  assert.deepEqual(plain(L.bandFor(["p50", "p90"])), ["p90", "p50"]);
-  assert.deepEqual(plain(L.bandFor(["p10", "p50", "p90"])), ["p90", "p10"]);
-
-  const one = spec({ show_p10: false, show_p90: false, show_pv: false });
-  assert.deepEqual(one.bands, []);
-  const two = spec({ show_p50: false, show_pv: false });
-  assert.deepEqual(two.bands.map((b) => b.keys), [["p90", "p10"]]);
-  assert.deepEqual(two.bands[0].series, [2, 1]); // uPlot series index (1-based)
-  // the same for PV
-  const pvTwo = spec({ show_battery: false, show_pv_p10: false });
-  assert.deepEqual(pvTwo.bands.map((b) => b.keys), [["pv_p90", "pv_p50"]]);
-  const all = spec({});
-  assert.deepEqual(all.bands.map((b) => b.keys), [["p90", "p10"], ["pv_p90", "pv_p10"]]);
-});
-
 test("Test 6: PV in kW on the right, on the left when the battery is off", () => {
   const s = spec({});
   assert.ok(s.series.filter((x) => x.section === "pv").every((x) => x.scale === "kW"));
@@ -159,10 +138,10 @@ test("Test 6: PV in kW on the right, on the left when the battery is off", () =>
 
 test("Test 7: y-axis range with validation (min below max)", () => {
   assert.deepEqual(spec({ y_min: 10, y_max: 90 }).yRange, [10, 90]);
-  assert.deepEqual(spec({}).yRange, [0, 100]);
   assert.equal(L.validateConfig({ y_min: 50, y_max: 50 }), "yError");
   assert.equal(L.validateConfig({ y_min: 10, y_max: 90 }), null);
-  assert.deepEqual(spec({ y_min: 60, y_max: 40 }).yRange, [0, 100]);
+  // invalid: the card scales automatically until it is fixed (since 0.7.1)
+  assert.deepEqual(spec({ y_min: 60, y_max: 40 }).yRange, [null, null]);
   const battery = section(L.editorSchema(SOLCAST_AVAIL()), "battery_section").schema;
   const min = battery.find((f) => f.name === "y_min").selector.number;
   const max = battery.find((f) => f.name === "y_max").selector.number;
@@ -198,15 +177,6 @@ test("Fix 1: colour fields use HA's colour list (ui_color), which works with a m
   assert.equal(L.colorOf("#123456", "#000", resolve), "#123456");
 });
 
-test("Fix 2 and 3: every curve is a thin solid line, P50 and PV included", () => {
-  const s = spec({});
-  assert.equal(s.series.length, 6);
-  for (const x of s.series) {
-    assert.equal(x.width, 1.5);
-    assert.equal(x.dash, undefined);
-  }
-});
-
 // Version 0.6.0 (agreed 10 Dec 2026)
 
 test("0.6 title: HA's card header, 'Strom Prognose' by default", () => {
@@ -222,9 +192,9 @@ test("0.6 colours: an HA colour name never becomes the bright CSS colour", () =>
   for (const name of ["red", "green", "yellow", "deep-purple", "blue-grey", "primary"]) assert.ok(L.THEME_COLORS[name]);
 });
 
-test("0.6 reserve area: between discharge limit and emergency discharge limit, yellow, switchable", () => {
+test("0.6 reserve area: between discharge limit and emergency discharge limit, switchable", () => {
   const s = spec({});
-  assert.deepEqual(s.reserve, { range: [10, 19], color: "#ffeb3b" });
+  assert.deepEqual(s.reserve, { range: [10, 19], color: "#009688" });
   assert.equal(spec({ reserve_color: "red" }).reserve.color, "#f44336");
   assert.equal(spec({ show_reserve: false }).reserve, null);
   // the old switch of the dashed line still hides it
@@ -263,26 +233,6 @@ test("0.6 axis: the left axis has the battery colour", () => {
 
 // Version 0.6.1 (agreed 10 Dec 2026)
 
-test("0.6.1 PV axis: 0 kW to the max. PV power by default, both adjustable", () => {
-  const withMax = (config, pvMax) => spec(config, SOLCAST_AVAIL(), undefined, { ...LIMITS, pvMax });
-  assert.deepEqual(withMax({}, 10).pvRange, [0, 10]);
-  assert.deepEqual(withMax({}, 7.5).pvRange, [0, 7.5]);
-  // integration without the value yet: 10 kW
-  assert.deepEqual(withMax({}, undefined).pvRange, [0, 10]);
-  assert.deepEqual(withMax({ pv_y_min: 1, pv_y_max: 6 }, 10).pvRange, [1, 6]);
-  assert.deepEqual(withMax({ pv_y_min: 2 }, 10).pvRange, [2, 10]);
-  // invalid: warning in the editor, the card uses 0 to the max. PV power
-  assert.deepEqual(withMax({ pv_y_min: 8, pv_y_max: 5 }, 10).pvRange, [0, 10]);
-  assert.equal(L.validateConfig({ pv_y_min: 8, pv_y_max: 5 }, 10), "pvYError");
-  assert.equal(L.validateConfig({ pv_y_min: 12 }, 10), "pvYError");
-  assert.equal(L.validateConfig({ pv_y_min: 1 }, 10), null);
-  // the battery range is not affected
-  assert.deepEqual(withMax({ pv_y_min: 8, pv_y_max: 5 }, 10).yRange, [0, 100]);
-  const pv = section(L.editorSchema(SOLCAST_AVAIL()), "pv_section").schema;
-  const field = pv.find((f) => f.name === "pv_y_max");
-  assert.equal(field.selector.number.unit_of_measurement, "kW");
-});
-
 // Version 0.6.2 (agreed 10 Dec 2026)
 
 test("0.6.2 defaults of a new card", () => {
@@ -291,16 +241,15 @@ test("0.6.2 defaults of a new card", () => {
   assert.deepEqual(keys(s), ["p10", "p50", "pv_p50"]);
   assert.equal(s.usable, true);
   for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "#ff9800" : "#4caf50");
-  // reserve area yellow, only when discharge limit < emergency discharge limit
-  assert.deepEqual(s.reserve, { range: [0, 10], color: "#ffeb3b" });
+  // reserve area (teal since 0.7.1), only when discharge limit < emergency discharge limit
+  assert.deepEqual(s.reserve, { range: [0, 10], color: "#009688" });
   const equal = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, { empty: 19, reserve: 19 }));
   assert.equal(equal.reserve, null);
-  assert.deepEqual([s.yRange, s.pvRange], [[0, 100], [0, 10]]);
   assert.equal(L.hoursAhead({}), 72);
   const d = L.DEFAULTS;
   assert.deepEqual(
     [d.battery_color, d.soc_basis, d.show_p10, d.show_p50, d.show_p90, d.reserve_color],
-    ["green", "usable", true, true, false, "yellow"],
+    ["green", "usable", true, true, false, "teal"],
   );
   assert.deepEqual([d.pv_color, d.show_pv_p10, d.show_pv_p50, d.show_pv_p90], ["orange", false, true, false]);
   // without a discharge limit from the integration, "usable" draws the real values
@@ -317,4 +266,106 @@ test("0.6.2 names: forecasts and the reserve switch", () => {
   assert.deepEqual([de.show_pv_p10, de.show_pv_p50, de.show_pv_p90], [de.show_p10, de.show_p50, de.show_p90]);
   assert.equal(de.show_reserve, "Notstrom-Reserve");
   assert.equal(de.title, "Strom Prognose");
+});
+
+// Version 0.7.1 (agreed 11 Dec 2026)
+
+test("0.7.1 title: an empty title shows no header, like HA's own cards", () => {
+  for (const title of [undefined, "", "  "]) {
+    const header = { header: "old" };
+    const card = new Card();
+    card._shell = () => {};
+    card.shadowRoot = {
+      querySelector: (sel) => (sel === "ha-card" ? header : { innerHTML: "" }),
+    };
+    card._config = title === undefined ? {} : { title };
+    card._hass = { language: "de" };
+    card._destroyChart = () => {};
+    card._render();
+    assert.equal(header.header, undefined);
+  }
+});
+
+test("0.7.1 lines: P10 solid, P50 dashed, P90 dotted, for battery and PV", () => {
+  const s = spec({});
+  for (const x of s.series) {
+    assert.equal(x.width, 1.5);
+    assert.equal(JSON.stringify(x.dash), JSON.stringify(L.DASH[x.quantile]));
+  }
+  assert.equal(L.DASH.p10, undefined);
+  assert.ok(L.DASH.p50[0] > L.DASH.p90[0]); // dashes longer than dots
+});
+
+test("0.7.1 areas: battery under the most conservative curve that is on, PV none", () => {
+  const area = (config) => spec({ show_pv: true, ...config }).series.filter((x) => x.area).map((x) => x.key);
+  assert.deepEqual(area({}), ["p10"]);
+  assert.deepEqual(area({ show_p10: false }), ["p50"]);
+  assert.deepEqual(area({ show_p10: false, show_p50: false }), ["p90"]);
+  assert.deepEqual(area({ show_p50: false, show_p90: false }), ["p10"]);
+  assert.deepEqual(area({ show_battery: false }), []);
+  assert.equal(spec({}).bands, undefined);
+});
+
+test("0.7.1 reserve colour: named 'Farbe Notstrom-Reserve', teal (Türkisblau) by default", () => {
+  assert.equal(L.TEXT.de.reserve_color, "Farbe Notstrom-Reserve");
+  assert.equal(L.DEFAULTS.reserve_color, "teal");
+  assert.equal(L.THEME_COLORS.teal, "#009688");
+});
+
+test("0.7.1 axes: empty limits scale automatically, battery and PV", () => {
+  assert.deepEqual(spec({}).yRange, [null, null]);
+  assert.deepEqual(spec({}).pvRange, [null, null]);
+  assert.deepEqual(spec({ y_min: 20 }).yRange, [20, null]);
+  assert.deepEqual(spec({ pv_y_max: "" }).pvRange, [null, null]);
+  assert.deepEqual(spec({ pv_y_min: 1, pv_y_max: 6 }).pvRange, [1, 6]);
+  assert.deepEqual(spec({ pv_y_min: 8, pv_y_max: 5 }).pvRange, [null, null]);
+  assert.equal(L.validateConfig({ pv_y_min: 8, pv_y_max: 5 }), "pvYError");
+  assert.equal(L.validateConfig({ pv_y_min: 12 }), null);
+  // automatic: % in steps of 20 within 0-100, kW from 0 with room on top
+  assert.deepEqual(plain(L.axisRange([null, null], 23, 87, "%")), [0, 100]);
+  assert.deepEqual(plain(L.axisRange([null, null], 47, 70, "%")), [40, 80]);
+  assert.deepEqual(plain(L.axisRange([null, null], 0, 100, "%")), [0, 100]);
+  assert.deepEqual(plain(L.axisRange([30, null], 23, 87, "%")), [30, 100]);
+  assert.deepEqual(plain(L.axisRange([null, null], 0, 6.3, "kW")), [0, 7]);
+  assert.deepEqual(plain(L.axisRange([null, null], 0, 2, "kW")), [0, 2.5]);
+  assert.deepEqual(plain(L.axisRange([null, null], 0, 0, "kW")), [0, 0.5]);
+  assert.deepEqual(plain(L.axisRange([null, 4], 0, 6.3, "kW")), [0, 4]);
+  // the editor no longer refills a cleared field
+  for (const key of ["y_min", "y_max", "pv_y_min", "pv_y_max"]) assert.equal(L.DEFAULTS[key], undefined);
+});
+
+test("0.7.1 new card: title and axis limits filled in, PV maximum = max. PV power", () => {
+  const hass = {
+    language: "de",
+    entities: { "sensor.f": { entity_id: "sensor.f", platform: "simple_pv", translation_key: "soc_forecast" } },
+    states: { "sensor.f": { attributes: { pv_max_power: 8.5 } } },
+  };
+  assert.deepEqual(plain(Card.getStubConfig(hass)), {
+    entity: "sensor.f",
+    title: "Strom Prognose",
+    days: 3,
+    y_min: 0,
+    y_max: 100,
+    pv_y_min: 0,
+    pv_y_max: 8.5,
+  });
+  assert.equal(Card.getStubConfig({ language: "en", entities: {}, states: {} }).pv_y_max, 10);
+});
+
+test("0.7.1 empty card: drawn again when the dashboard attaches it again", () => {
+  const card = new Card();
+  let renders = 0;
+  card._render = () => {
+    renders += 1;
+  };
+  card._entityId = () => "sensor.f";
+  card.setConfig({});
+  const hass = { language: "de", states: { "sensor.f": { last_updated: "1" } } };
+  card.hass = hass;
+  card.hass = hass; // unchanged state: no new drawing
+  assert.equal(renders, 1);
+  card._destroyChart = () => {};
+  card.disconnectedCallback(); // view change: the chart is removed
+  card.connectedCallback(); // back: drawn again without a new state
+  assert.equal(renders, 2);
 });

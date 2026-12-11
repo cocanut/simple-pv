@@ -26,18 +26,18 @@ const TEXT = {
     basis_real: "State of charge (inverter)",
     basis_usable: "Usable state of charge (SimplePV)",
     show_reserve: "Emergency reserve",
-    reserve_color: "Colour of the area",
-    y_min: "Y-axis minimum (%)",
-    y_max: "Y-axis maximum (%)",
+    reserve_color: "Emergency reserve colour",
+    y_min: "Y-axis minimum (%), empty = automatic",
+    y_max: "Y-axis maximum (%), empty = automatic",
     show_pv: "Show PV forecast",
     pv_color: "Colour of the PV curves",
     show_pv_p10: "Forecast cautious 10%",
     show_pv_p50: "Forecast realistic 50%",
     show_pv_p90: "Forecast optimistic 90%",
-    yError: "The minimum must be below the maximum. The card uses 0 to 100 % until then.",
-    pv_y_min: "Y-axis minimum (kW)",
-    pv_y_max: "Y-axis maximum (kW), empty = max. PV power",
-    pvYError: "PV axis: the minimum must be below the maximum. The card uses 0 kW to the max. PV power until then.",
+    yError: "The minimum must be below the maximum. The card scales the axis automatically until then.",
+    pv_y_min: "Y-axis minimum (kW), empty = automatic",
+    pv_y_max: "Y-axis maximum (kW), empty = automatic",
+    pvYError: "PV axis: the minimum must be below the maximum. The card scales the axis automatically until then.",
   },
   de: {
     title: "Strom Prognose",
@@ -62,18 +62,18 @@ const TEXT = {
     basis_real: "Ladezustand (Wechselrichter)",
     basis_usable: "Nutzbaren Ladezustand (SimplePV)",
     show_reserve: "Notstrom-Reserve",
-    reserve_color: "Farbe der Fläche",
-    y_min: "Y-Achse Minimum (%)",
-    y_max: "Y-Achse Maximum (%)",
+    reserve_color: "Farbe Notstrom-Reserve",
+    y_min: "Y-Achse Minimum (%), leer = automatisch",
+    y_max: "Y-Achse Maximum (%), leer = automatisch",
     show_pv: "PV-Prognose anzeigen",
     pv_color: "Farbe der PV-Kurven",
     show_pv_p10: "Prognose vorsichtig 10%",
     show_pv_p50: "Prognose realistisch 50%",
     show_pv_p90: "Prognose optimistisch 90%",
-    yError: "Das Minimum muss kleiner als das Maximum sein. Bis dahin zeigt die Karte 0 bis 100 %.",
-    pv_y_min: "Y-Achse Minimum (kW)",
-    pv_y_max: "Y-Achse Maximum (kW), leer = Max. PV-Leistung",
-    pvYError: "PV-Achse: Das Minimum muss kleiner als das Maximum sein. Bis dahin zeigt die Karte 0 kW bis zur Max. PV-Leistung.",
+    yError: "Das Minimum muss kleiner als das Maximum sein. Bis dahin skaliert die Karte die Achse automatisch.",
+    pv_y_min: "Y-Achse Minimum (kW), leer = automatisch",
+    pv_y_max: "Y-Achse Maximum (kW), leer = automatisch",
+    pvYError: "PV-Achse: Das Minimum muss kleiner als das Maximum sein. Bis dahin skaliert die Karte die Achse automatisch.",
   },
 };
 
@@ -83,7 +83,8 @@ const HEIGHT = 240;
 const UPLOT_JS = "/simple_pv/vendor/uPlot.iife.min.js";
 const UPLOT_CSS = "/simple_pv/vendor/uPlot.min.css";
 
-// Settings and their defaults (agreed 10 Dec 2026, defaults changed for 0.6.2).
+// Settings and their defaults (agreed 10 Dec 2026, defaults changed for 0.6.2
+// and 0.7.1). The axis limits have no default: empty means automatic.
 const DEFAULTS = {
   show_battery: true,
   battery_color: "green",
@@ -92,18 +93,16 @@ const DEFAULTS = {
   show_p90: false,
   soc_basis: "usable",
   show_reserve: true,
-  reserve_color: "yellow",
-  y_min: 0,
-  y_max: 100,
+  reserve_color: "teal",
   show_pv: true,
   pv_color: "orange",
   show_pv_p10: false,
   show_pv_p50: true,
   show_pv_p90: false,
-  pv_y_min: 0,
-  // empty: the max. PV power of the integration
-  pv_y_max: null,
 };
+// A new card starts with these axis limits (agreed 11 Dec 2026); the PV
+// maximum is the max. PV power of the integration
+const NEW_CARD_AXES = { y_min: 0, y_max: 100, pv_y_min: 0 };
 const DEFAULT_PV_MAX = 10;
 
 // HA's colour list with its default values: used when the theme does not
@@ -135,7 +134,7 @@ const THEME_COLORS = {
   black: "#000000",
   white: "#ffffff",
 };
-const RESERVE_COLOR = "yellow";
+const RESERVE_COLOR = "teal";
 
 const QUANTILES = ["p10", "p50", "p90"];
 // Battery curves: keys "p10".."p90" (%); PV curves: "pv_p10".."pv_p90" (kW)
@@ -177,44 +176,59 @@ function textFor(language) {
 
 // ----------------------------------------------------------------- pure logic
 
+// Number from the editor or YAML; empty (null, undefined, "") is null
+function limit(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Fixed axis limits [min, max]; null = automatic. Both set but min >= max:
+// both automatic (the editor warns).
+function fixedLimits(config, minKey, maxKey) {
+  const min = limit(config[minKey]);
+  const max = limit(config[maxKey]);
+  return min !== null && max !== null && min >= max ? [null, null] : [min, max];
+}
+
 // Error key for an invalid configuration, or null
-function validateConfig(config, pvMax) {
-  const min = Number(config.y_min ?? DEFAULTS.y_min);
-  const max = Number(config.y_max ?? DEFAULTS.y_max);
-  if (min >= max) return "yError";
-  return pvRangeError(config, pvMax) ? "pvYError" : null;
+function validateConfig(config) {
+  const bad = (minKey, maxKey) => {
+    const min = limit(config[minKey]);
+    const max = limit(config[maxKey]);
+    return min !== null && max !== null && min >= max;
+  };
+  if (bad("y_min", "y_max")) return "yError";
+  return bad("pv_y_min", "pv_y_max") ? "pvYError" : null;
 }
 
-// kW axis: minimum (default 0) to maximum (default: max. PV power)
-function pvLimits(config, pvMax) {
-  const top = Number(pvMax) > 0 ? Number(pvMax) : DEFAULT_PV_MAX;
-  const max = config.pv_y_max === null || config.pv_y_max === undefined || config.pv_y_max === "" ? top : Number(config.pv_y_max);
-  return [Math.max(Number(config.pv_y_min) || 0, 0), max, top];
+// Axis range from the fixed limits and the data shown (agreed 11 Dec 2026):
+// "%" in steps of 20 within 0-100 %, "kW" from 0 with a little room on top.
+function axisRange(fixed, dataMin, dataMax, unit) {
+  const [fixedMin, fixedMax] = fixed;
+  const lo = Number.isFinite(dataMin) ? dataMin : 0;
+  const hi = Number.isFinite(dataMax) ? dataMax : lo;
+  let min;
+  let max;
+  if (unit === "%") {
+    min = fixedMin ?? Math.max(Math.floor((lo - 5) / 20) * 20, 0);
+    max = fixedMax ?? Math.min(Math.ceil((hi + 5) / 20) * 20, 100);
+  } else {
+    const step = hi > 5 ? 1 : 0.5;
+    min = fixedMin ?? Math.min(Math.floor(lo / step) * step, 0);
+    max = fixedMax ?? Math.max(Math.ceil((hi * 1.1) / step) * step, step);
+  }
+  if (max > min) return [min, max];
+  // a fixed limit outside the data: keep it and open the other side
+  return fixedMin !== null ? [min, min + (unit === "%" ? 10 : 1)] : [max - (unit === "%" ? 10 : 1), max];
 }
 
-function pvRangeError(config, pvMax) {
-  const [min, max] = pvLimits(config, pvMax);
-  return !(max > min);
-}
-
-// kW axis range; an invalid range falls back to 0 to the max. PV power
-function pvRange(config, pvMax) {
-  const [min, max, top] = pvLimits(config, pvMax);
-  return max > min ? [min, max] : [0, top];
-}
-
-// Configuration with defaults; an invalid y-range falls back to 0-100 %
+// Configuration with defaults
 function normalizeConfig(config) {
   const merged = { ...DEFAULTS, ...config };
   // the dashed limit line of 0.5 became the reserve area
   if (config.show_reserve === undefined && config.show_limit === false) merged.show_reserve = false;
   if (merged.soc_basis !== "usable") merged.soc_basis = "real";
-  merged.y_min = Math.min(Math.max(Number(merged.y_min) || 0, 0), 99);
-  merged.y_max = Math.min(Math.max(Number(merged.y_max) || 100, 1), 100);
-  if (validateConfig({ y_min: merged.y_min, y_max: merged.y_max })) {
-    merged.y_min = DEFAULTS.y_min;
-    merged.y_max = DEFAULTS.y_max;
-  }
   return merged;
 }
 
@@ -299,8 +313,10 @@ function editorSchema(avail, t = TEXT.en) {
   ];
 }
 
-// All curves are thin solid lines (agreed 10 Dec 2026)
+// Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
 const LINE_WIDTH = 1.5;
+const DASH = { p10: undefined, p50: [6, 4], p90: [1.5, 3] };
+const LEGEND_STYLE = { p10: "solid", p50: "dashed", p90: "dotted" };
 
 // Curves of one section that are switched on and available, low to high
 function enabledCurves(cfg, avail, section) {
@@ -309,11 +325,10 @@ function enabledCurves(cfg, avail, section) {
   return QUANTILES.filter((q) => avail[section][q] && cfg[s.toggle(q)]);
 }
 
-// Area between curves: none for one curve, between both for two, P10 to P90
-// for three (agreed 10 Dec 2026)
-function bandFor(curves) {
-  if (curves.length < 2) return null;
-  return [curves[curves.length - 1], curves[0]];
+// Battery: area under the most conservative curve that is on (P10 before
+// P50 before P90); PV: no area (agreed 11 Dec 2026)
+function areaCurve(curves, section) {
+  return section === "battery" && curves.length ? curves[0] : null;
 }
 
 // Area between discharge limit and emergency discharge limit, in the chosen
@@ -331,27 +346,26 @@ function chartSeries(points, config, avail, colors = {}, limits = {}) {
   const cfg = normalizeConfig(config);
   const usable = cfg.soc_basis === "usable" && typeof limits.empty === "number";
   const series = [];
-  const bands = [];
   for (const section of Object.keys(SECTIONS)) {
     const s = SECTIONS[section];
     const curves = enabledCurves(cfg, avail, section);
     const color = colorOf(cfg[s.color], colors[section], colors.resolve);
+    const area = areaCurve(curves, section);
     for (const q of curves) {
-      series.push({ key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH });
+      const entry = { key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH };
+      if (DASH[q]) entry.dash = DASH[q];
+      if (q === area) entry.area = true;
+      series.push(entry);
     }
-    const band = bandFor(curves);
-    if (band) bands.push({ section, keys: band.map(s.key), color });
   }
   const value = (p, s) => (s.section === "battery" && usable ? usableSoc(p[s.key], limits.empty) : p[s.key]);
   const data = [points.map((p) => p.ts / 1000), ...series.map((s) => points.map((p) => value(p, s)))];
   const area = reserveArea(cfg, limits);
-  const index = (key) => series.findIndex((s) => s.key === key) + 1;
   const battery = series.some((s) => s.section === "battery");
   return {
     data,
     series,
-    bands: bands.map((b) => ({ ...b, series: b.keys.map(index) })),
-    yRange: [cfg.y_min, cfg.y_max],
+    yRange: fixedLimits(cfg, "y_min", "y_max"),
     reserve: area && {
       range: area,
       color: colorOf(cfg.reserve_color, colorOf(RESERVE_COLOR), colors.resolve),
@@ -361,7 +375,7 @@ function chartSeries(points, config, avail, colors = {}, limits = {}) {
     battery,
     pv: series.some((s) => s.section === "pv"),
     pvSide: battery ? "right" : "left",
-    pvRange: pvRange(cfg, limits.pvMax),
+    pvRange: fixedLimits(cfg, "pv_y_min", "pv_y_max"),
   };
 }
 
@@ -400,6 +414,7 @@ class SimplePvForecastCard extends HTMLElement {
     this._config = { ...config };
     this._lastKey = undefined;
     this._destroyChart();
+    if (this._hass) this.hass = this._hass;
   }
 
   set hass(hass) {
@@ -414,8 +429,19 @@ class SimplePvForecastCard extends HTMLElement {
     this._render();
   }
 
+  // Dashboards detach and attach cards again (view or tab change, edit
+  // mode). The chart is gone then, so draw it again on return; before 0.7.1
+  // the card stayed empty until the forecast changed or the page reloaded.
+  connectedCallback() {
+    if (this._hass && this._config && !this._chart) {
+      this._lastKey = undefined;
+      this.hass = this._hass;
+    }
+  }
+
   disconnectedCallback() {
     this._destroyChart();
+    this._lastKey = undefined;
   }
 
   getCardSize() {
@@ -428,9 +454,18 @@ class SimplePvForecastCard extends HTMLElement {
     return { columns: 12, min_columns: 6 };
   }
 
+  // A new card: title and axis limits filled in, so they can be cleared
   static getStubConfig(hass) {
     const card = new SimplePvForecastCard();
-    return { entity: card._findEntity(hass, "sensor", "soc_forecast") || "", days: DEFAULT_DAYS };
+    const entity = card._findEntity(hass, "sensor", "soc_forecast") || "";
+    const pvMax = Number(hass?.states?.[entity]?.attributes?.pv_max_power);
+    return {
+      entity,
+      title: textFor(hass?.language).title,
+      days: DEFAULT_DAYS,
+      ...NEW_CARD_AXES,
+      pv_y_max: pvMax > 0 ? pvMax : DEFAULT_PV_MAX,
+    };
   }
 
   static getConfigElement() {
@@ -463,6 +498,8 @@ class SimplePvForecastCard extends HTMLElement {
         .chart { position: relative; padding: 0 8px; min-height: ${HEIGHT}px; }
         .msg { padding: 16px; color: var(--secondary-text-color); }
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
+        .legend .group { display: inline-flex; gap: 10px; align-items: center; }
+        .legend .group::before { display: none; }
         .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
         .legend .area::before { height: 8px; border: none; background: var(--c); opacity: 0.25; }
         .tooltip { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 6px 8px; border-radius: 6px;
@@ -476,10 +513,12 @@ class SimplePvForecastCard extends HTMLElement {
 
   async _render() {
     this._shell();
+    // a newer update wins over one that still waits for uPlot
+    const token = (this._renderToken = (this._renderToken || 0) + 1);
     const t = this._text();
     const root = this.shadowRoot;
-    // HA's own card header: same font and size as the other cards
-    const title = this._config.title ?? t.title;
+    // HA's own card header; an empty title shows none (agreed 11 Dec 2026)
+    const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
     root.querySelector("ha-card").header = title || undefined;
     const chartEl = root.querySelector(".chart");
     const legendEl = root.querySelector(".legend");
@@ -497,6 +536,7 @@ class SimplePvForecastCard extends HTMLElement {
     } catch {
       return message(t.loadError);
     }
+    if (token !== this._renderToken || !this._state) return;
     const c = this._colors();
     const attrs = this._state.attributes;
     const spec = chartSeries(
@@ -509,7 +549,7 @@ class SimplePvForecastCard extends HTMLElement {
     if (!spec.series.length) return message(t.nothing);
     legendEl.innerHTML = this._legend(spec, t, c);
 
-    const shape = JSON.stringify([spec.series, spec.bands, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
+    const shape = JSON.stringify([spec.series, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
       // Same series: keep the zoom while the user looks at a part
       this._chart.setData(spec.data, !this._zoomed);
@@ -536,7 +576,7 @@ class SimplePvForecastCard extends HTMLElement {
     };
   }
 
-  // One entry per section (its curves listed), plus the reserve area
+  // One entry per section with a line sample per curve, plus the reserve area
   _legend(spec, t, c) {
     const items = [];
     for (const [section, label, unit] of [
@@ -545,8 +585,10 @@ class SimplePvForecastCard extends HTMLElement {
     ]) {
       const curves = spec.series.filter((s) => s.section === section);
       if (!curves.length) continue;
-      const names = curves.map((s) => s.quantile.toUpperCase()).join(" · ");
-      items.push(`<span style="--c:${curves[0].color};--w:${LINE_WIDTH}px;--s:solid">${esc(`${label} ${names} (${unit})`)}</span>`);
+      const samples = curves
+        .map((s) => `<span style="--c:${s.color};--w:${LINE_WIDTH}px;--s:${LEGEND_STYLE[s.quantile]}">${esc(s.quantile.toUpperCase())}</span>`)
+        .join("");
+      items.push(`<span class="group">${esc(`${label} (${unit})`)}${samples}</span>`);
     }
     if (spec.reserve) items.push(`<span class="area" style="--c:${spec.reserve.color}">${esc(t.reserve)}</span>`);
     return items.join("");
@@ -567,6 +609,8 @@ class SimplePvForecastCard extends HTMLElement {
         scale: s.scale,
         stroke: s.color,
         width: s.width,
+        ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
+        ...(s.area ? { fill: alpha(s.color, 0.18), fillTo: (u) => u.scales["%"].min } : {}),
         points: { show: false },
         spanGaps: true,
       })),
@@ -590,7 +634,7 @@ class SimplePvForecastCard extends HTMLElement {
         stroke: spec.batteryColor,
         grid: { stroke: c.grid, width: 1 },
         ticks: { stroke: c.grid },
-        splits: () => percentSplits(spec.yRange[0], spec.yRange[1]),
+        splits: (u) => percentSplits(u.scales["%"].min, u.scales["%"].max),
         values: (u, splits) => splits.map((v) => `${v} %`),
         size: 48,
       });
@@ -617,11 +661,10 @@ class SimplePvForecastCard extends HTMLElement {
       select: { show: true },
       scales: {
         x: { time: true },
-        "%": { range: () => spec.yRange },
-        kW: { range: () => spec.pvRange },
+        "%": { range: (u, min, max) => axisRange(spec.yRange, min, max, "%") },
+        kW: { range: (u, min, max) => axisRange(spec.pvRange, min, max, "kW") },
       },
       series,
-      bands: spec.bands.map((b) => ({ series: b.series, fill: alpha(b.color, b.section === "pv" ? 0.14 : 0.18) })),
       axes,
       hooks: {
         drawClear: [(u) => card._drawReserve(u, spec)],
@@ -760,7 +803,7 @@ class SimplePvForecastCardEditor extends HTMLElement {
     this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
       ({ days: t.days, title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
-    const error = validateConfig(this._config, attrs.pv_max_power);
+    const error = validateConfig(this._config);
     this._error.textContent = error ? t[error] : "";
     this._error.style.display = error ? "" : "none";
   }
@@ -770,14 +813,17 @@ SimplePvForecastCard.logic = {
   DEFAULTS,
   normalizeConfig,
   validateConfig,
-  pvRange,
+  fixedLimits,
+  axisRange,
+  NEW_CARD_AXES,
   hoursAhead,
   visiblePoints,
   availability,
   editorSchema,
   chartSeries,
   enabledCurves,
-  bandFor,
+  areaCurve,
+  DASH,
   colorOf,
   usableSoc,
   THEME_COLORS,

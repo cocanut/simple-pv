@@ -108,42 +108,47 @@ All options are in the visual card editor: title, days, then a section for
 the battery and one for photovoltaics. Each section has a main switch, a
 colour for all its curves (Home Assistant's colour list) and a switch per
 curve; switches for P10 and P90 only appear when the forecast provides them.
-All curves are thin solid lines.
+All curves are thin lines: P10 solid, P50 dashed, P90 dotted.
 
 ```yaml
 type: custom:simple-pv-forecast-card
-title: Strom Prognose  # default "Power forecast" / "Strom Prognose"; empty string hides it
+title: Strom Prognose  # empty or missing: no title, like other HA cards
 days: 3             # days ahead, 1 to 7 (never more than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
-show_p10: true      # forecast cautious 10%
-show_p50: true      # forecast realistic 50%
-show_p90: false     # forecast optimistic 90%
+show_p10: true      # forecast cautious 10%, solid line
+show_p50: true      # forecast realistic 50%, dashed line
+show_p90: false     # forecast optimistic 90%, dotted line
 soc_basis: usable   # real: state of charge of the inverter; usable: the
                     # sensor "Usable state of charge" (curves and area converted)
 show_reserve: true  # emergency reserve: area between discharge limit and
                     # emergency discharge limit (only if the first is lower)
-reserve_color: yellow  # HA colour name or any CSS colour
-y_min: 0            # 0 to 99 %
-y_max: 100          # 1 to 100 %
+reserve_color: teal # emergency reserve colour; HA colour name or any CSS colour
+y_min: 0            # 0 to 99 %; empty: automatic
+y_max: 100          # 1 to 100 %; empty: automatic
 show_pv: true       # PV section: PV forecast in kW
 pv_color: orange    # HA colour name or any CSS colour
 show_pv_p10: false
 show_pv_p50: true
 show_pv_p90: false
-pv_y_min: 0         # kW
-pv_y_max:           # kW; empty: "Max. PV power" of the integration
+pv_y_min: 0         # kW; empty: automatic
+pv_y_max: 10        # kW; empty: automatic
 ```
 
-All options are optional; the values above are the defaults (since 0.6.2).
-With `soc_basis: usable` but no discharge limit set, the curves show the
-real state of charge. Per section:
-one curve is drawn as a line; two curves as two lines with the area between
-them; three curves as three lines with the area between P10 and P90. The PV
-axis is on the right, or on the left when the battery section is off. If
-`y_min` is not below `y_max`, the editor warns and the card shows 0 to 100 %.
-The card takes the height it needs. The older option `hours` still works;
-`days` wins if both are set.
+All options are optional. The values above are the defaults (since 0.7.1).
+A new card gets the title, 0 to 100 % and 0 kW to the integration's
+"Max. PV power" filled in. Clear a field to drop the title or to let the
+axis scale itself: the % axis in steps of 20 within 0 to 100 %, the kW axis
+from 0 kW with a little room above the highest value shown. With
+`soc_basis: usable` but no discharge limit set, the curves show the real
+state of charge.
+
+The battery section fills the area under its most conservative curve that
+is switched on (P10 before P50 before P90). The PV curves have no area. The
+PV axis is on the right, or on the left when the battery section is off. If
+a minimum is not below its maximum, the editor warns and the card scales
+that axis automatically. The card takes the height it needs. The older
+option `hours` still works; `days` wins if both are set.
 
 Hover (or tap) for a tooltip with all values at that time. Drag across the
 chart to zoom in, double-click to zoom out again. The zoom stays while new

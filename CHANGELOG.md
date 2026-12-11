@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.1
+
+Card:
+
+- Fixed: the card could stay empty until the page was reloaded. It is now
+  drawn again when the dashboard shows it again (view or tab change, edit
+  mode), and a slower earlier update can no longer replace a newer one
+- An empty title shows no header, like Home Assistant's own cards. New
+  cards get "Strom Prognose" / "Power forecast" filled in. A card that never
+  saved a title now shows none: enter one in the editor
+- Lines: P10 solid, P50 dashed, P90 dotted (battery and PV)
+- Battery: area under the most conservative curve that is switched on; PV:
+  no areas
+- "Emergency reserve colour", teal by default
+- Empty y-axis limits scale automatically (battery and PV). New cards get
+  0 to 100 % and 0 kW to the max. PV power filled in. Before, an empty PV
+  maximum meant the max. PV power
+
 ## 0.7.0
 
 Surplus control. Nothing changes for existing setups until you add a load.
