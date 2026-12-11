@@ -21,6 +21,12 @@
         "state": {
           "problem": "mdi:alert-circle-outline"
         }
+      },
+      "free_power": {
+        "default": "mdi:solar-power"
+      },
+      "reason": {
+        "default": "mdi:information-outline"
       }
     },
     "binary_sensor": {
@@ -29,6 +35,36 @@
       },
       "battery_full_tomorrow": {
         "default": "mdi:solar-power-variant"
+      },
+      "recommended": {
+        "default": "mdi:power-plug-off-outline",
+        "state": {
+          "on": "mdi:power-plug-outline"
+        }
+      }
+    },
+    "select": {
+      "mode": {
+        "default": "mdi:hand-back-right-outline",
+        "state": {
+          "auto": "mdi:refresh-auto"
+        }
+      },
+      "surplus_strategy": {
+        "default": "mdi:sort-numeric-ascending"
+      }
+    },
+    "switch": {
+      "learn_rated_power": {
+        "default": "mdi:school-outline"
+      }
+    },
+    "number": {
+      "priority": {
+        "default": "mdi:sort-numeric-ascending"
+      },
+      "rated_power": {
+        "default": "mdi:lightning-bolt"
       }
     }
   }

@@ -60,6 +60,8 @@ async def setup(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
     hass.states.async_set("sensor.soc", "50", {"unit_of_measurement": "%"})
     hass.states.async_set("sensor.charge", "2500", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.discharge", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.grid_import", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.grid_export", "0", {"unit_of_measurement": "W"})
     hass.states.async_set(
         "sensor.solcast_today", "24", {"detailedForecast": detailed(start)}
     )

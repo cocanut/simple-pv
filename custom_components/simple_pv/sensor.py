@@ -13,14 +13,16 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import Group, Setting
 from .coordinator import ForecastData, SimplePvConfigEntry
 from .core.forecast import usable_soc
-from .entity import SimplePvEntity
+from .core.surplus import Reason
+from .entity import LoadEntity, SimplePvEntity
+from .surplus_control import load_subentries
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -62,6 +64,15 @@ SENSORS: tuple[ForecastSensorDescription, ...] = (
         device_class=SensorDeviceClass.TIMESTAMP,
         value=lambda d: d.empty_at,
     ),
+    ForecastSensorDescription(
+        key="free_power",
+        group=Group.SURPLUS,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value=lambda d: None if d.free_w is None else round(d.free_w),
+    ),
 )
 
 
@@ -80,6 +91,10 @@ async def async_setup_entry(
             InputStatusSensor(coordinator, "input_status", Group.FORECAST),
         ]
     )
+    for sid, subentry in load_subentries(entry).items():
+        async_add_entities(
+            [ReasonSensor(coordinator, subentry, "reason")], config_subentry_id=sid
+        )
 
 
 class ForecastSensor(SimplePvEntity, SensorEntity):
@@ -180,3 +195,20 @@ class InputStatusSensor(SimplePvEntity, SensorEntity):
         """Return the problem and the hint per entity."""
         data = self.coordinator.data
         return {"problems": dict(data.problems), "hints": dict(data.hints)}
+
+
+class ReasonSensor(LoadEntity, SensorEntity):
+    """Why the load is (recommended) on or off this minute."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+
+    def __init__(self, coordinator: Any, subentry: Any, key: str) -> None:
+        """Offer every reason."""
+        super().__init__(coordinator, subentry, key)
+        self._attr_options = [r.value for r in Reason]
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the reason of the last minute."""
+        reason = self.status.reason
+        return None if reason is None else reason.value

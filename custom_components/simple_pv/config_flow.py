@@ -7,12 +7,17 @@ from typing import Any
 import probatio as vol
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
+    ConfigSubentryFlow,
+    OptionsFlow,
+    SubentryFlowResult,
 )
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
@@ -28,6 +33,15 @@ from .const import (
     CONF_FORECAST_P90,
     CONF_GRID_EXPORT_POWER,
     CONF_GRID_IMPORT_POWER,
+    CONF_LOAD_LEARN,
+    CONF_LOAD_MIN_PAUSE,
+    CONF_LOAD_MIN_RUN,
+    CONF_LOAD_MODE,
+    CONF_LOAD_POWER,
+    CONF_LOAD_PRIORITY,
+    CONF_LOAD_RATED,
+    CONF_LOAD_SWITCH,
+    CONF_LOAD_THRESHOLD,
     CONF_PV_MAX_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_EMPTY_SOC,
@@ -35,9 +49,13 @@ from .const import (
     DEFAULT_PV_MAX_POWER,
     DOMAIN,
     FORECAST_INTEGRATIONS,
+    LOAD_DEFAULTS,
+    LOAD_MODES,
     NAME,
+    SUBENTRY_LOAD,
 )
 from .forecast_source import async_read_forecast
+from .surplus_control import load_config, load_subentries, next_priority
 
 FORECAST_KEYS = (CONF_FORECAST_P50, CONF_FORECAST_P10, CONF_FORECAST_P90)
 
@@ -154,6 +172,14 @@ class SimplePvConfigFlow(ConfigFlow, domain=DOMAIN):
         """Start with empty collected data."""
         self._data: dict[str, Any] = {}
 
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Offer "Add surplus load"."""
+        return {SUBENTRY_LOAD: SurplusLoadFlow}
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> SimplePvOptionsFlow:
@@ -197,7 +223,7 @@ class SimplePvConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-class SimplePvOptionsFlow(OptionsFlowWithReload):
+class SimplePvOptionsFlow(OptionsFlow):
     """Change sensors, battery and forecast after setup ("Configure")."""
 
     def __init__(self) -> None:
@@ -246,6 +272,136 @@ class SimplePvOptionsFlow(OptionsFlowWithReload):
                 FORECAST_SCHEMA,
                 user_input
                 or {CONF_PV_MAX_POWER: DEFAULT_PV_MAX_POWER, **self._current},
+            ),
+            errors=errors,
+        )
+
+
+# ------------------------------------------------------------ surplus loads
+
+ADVANCED = "advanced"
+ADVANCED_KEYS = (CONF_LOAD_LEARN, CONF_LOAD_MIN_RUN, CONF_LOAD_MIN_PAUSE)
+
+
+def _number(
+    unit: str | None, maximum: float, step: float = 1, minimum: float = 0
+) -> selector.NumberSelector:
+    config = selector.NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=selector.NumberSelectorMode.BOX
+    )
+    if unit:
+        config["unit_of_measurement"] = unit
+    return selector.NumberSelector(config)
+
+
+def _load_schema() -> vol.Schema:
+    """Form of one surplus load; rarely changed values in a closed section."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_NAME): selector.TextSelector(),
+            vol.Required(CONF_LOAD_SWITCH): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain=["switch", "input_boolean"])
+            ),
+            vol.Optional(CONF_LOAD_POWER): _sensor(SensorDeviceClass.POWER),
+            vol.Required(CONF_LOAD_PRIORITY): _number(None, 99, minimum=1),
+            vol.Required(CONF_LOAD_RATED): _number("W", 50000, step=10),
+            vol.Required(CONF_LOAD_MODE): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=list(LOAD_MODES),
+                    translation_key=CONF_LOAD_MODE,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Required(CONF_LOAD_THRESHOLD): _number("W", 5000, step=10),
+            vol.Required(ADVANCED): section(
+                vol.Schema(
+                    {
+                        vol.Required(CONF_LOAD_LEARN): selector.BooleanSelector(),
+                        vol.Required(CONF_LOAD_MIN_RUN): _number("min", 240),
+                        vol.Required(CONF_LOAD_MIN_PAUSE): _number("min", 240),
+                    }
+                ),
+                {"collapsed": True},
+            ),
+        }
+    )
+
+
+def _form_values(conf: dict[str, Any], name: str) -> dict[str, Any]:
+    """Return the stored settings of a load as the form shows them."""
+    values = {k: v for k, v in conf.items() if k not in ADVANCED_KEYS}
+    values[CONF_NAME] = name
+    values[ADVANCED] = {k: conf[k] for k in ADVANCED_KEYS}
+    return values
+
+
+def _stored(user_input: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Name and settings of a load from the form."""
+    data = {k: v for k, v in user_input.items() if k not in (CONF_NAME, ADVANCED)}
+    data.update(user_input.get(ADVANCED, {}))
+    data[CONF_LOAD_PRIORITY] = int(data[CONF_LOAD_PRIORITY])
+    data.setdefault(CONF_LOAD_POWER, None)
+    return str(user_input[CONF_NAME]).strip(), {**LOAD_DEFAULTS, **data}
+
+
+class SurplusLoadFlow(ConfigSubentryFlow):
+    """Add or change one load that runs on PV surplus."""
+
+    def _switch_taken(self, switch: str) -> bool:
+        """Return whether another load already uses this switch."""
+        current = (
+            self._get_reconfigure_subentry().subentry_id
+            if self.source == SOURCE_RECONFIGURE
+            else None
+        )
+        return any(
+            load_config(sub)[CONF_LOAD_SWITCH] == switch
+            for sid, sub in load_subentries(self._get_entry()).items()
+            if sid != current
+        )
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Name, switch and power; the rest has sensible defaults."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            title, data = _stored(user_input)
+            if self._switch_taken(data[CONF_LOAD_SWITCH]):
+                errors[CONF_LOAD_SWITCH] = "switch_taken"
+            else:
+                return self.async_create_entry(title=title, data=data)
+        defaults = {
+            **LOAD_DEFAULTS,
+            CONF_LOAD_PRIORITY: next_priority(self._get_entry()),
+        }
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                _load_schema(), user_input or _form_values(defaults, "")
+            ),
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Change a load; prefilled with its current settings."""
+        subentry = self._get_reconfigure_subentry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            title, data = _stored(user_input)
+            if self._switch_taken(data[CONF_LOAD_SWITCH]):
+                errors[CONF_LOAD_SWITCH] = "switch_taken"
+            else:
+                return self.async_update_and_abort(
+                    self._get_entry(), subentry, title=title, data=data
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=self.add_suggested_values_to_schema(
+                _load_schema(),
+                user_input or _form_values(load_config(subentry), subentry.title),
             ),
             errors=errors,
         )

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+
+Surplus control. Nothing changes for existing setups until you add a load.
+
+- **Add surplus load** (Settings → Devices & services → SimplePV): switch,
+  optional power sensor, priority, rated power, mode. Each load gets its own
+  device with its settings, *Switch-on recommendation* and *Reason*
+- New loads start in mode *Manual*: SimplePV only recommends and never
+  switches. In mode *Automatic* it switches by the rules of the YAML package
+  `pv_ueberschuss_steuerung` (buffer 200 W, on after 3 min, off at battery
+  discharge or grid import above 100 W for 1 min, off below 50 W free power
+  for 3 min, one switching per minute, all automatic loads off at sunset)
+- Prioritization *Strict* (default) or *Smart* (a smaller load may go first
+  after 5 minutes)
+- Without a power sensor the rated power counts while the switch is on; with
+  one the rated power is learned while the load runs
+- New device *SimplePV surplus control* with *Free power* and the central
+  settings
+- "Battery surely full" compares the state of charge limit (98 %) with the
+  usable state of charge when a discharge limit is set
+- Clearer descriptions of the grid and battery power fields in the wizard
+
 ## 0.6.2
 
 - Card defaults for new cards: 3 days; battery green on the usable state of

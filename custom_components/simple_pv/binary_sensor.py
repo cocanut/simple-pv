@@ -8,7 +8,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import Group
 from .coordinator import SimplePvConfigEntry
-from .entity import SimplePvEntity
+from .entity import LoadEntity, SimplePvEntity
+from .surplus_control import load_subentries
 
 
 async def async_setup_entry(
@@ -24,6 +25,11 @@ async def async_setup_entry(
             FullTomorrowSensor(coordinator, "battery_full_tomorrow", Group.FORECAST),
         ]
     )
+    for sid, subentry in load_subentries(entry).items():
+        async_add_entities(
+            [RecommendationSensor(coordinator, subentry, "recommended")],
+            config_subentry_id=sid,
+        )
 
 
 class SurelyFullSensor(SimplePvEntity, BinarySensorEntity):
@@ -48,3 +54,12 @@ class FullTomorrowSensor(SimplePvEntity, BinarySensorEntity):
         """Return whether the battery gets full tomorrow."""
         tomorrow = self.coordinator.data.tomorrow
         return tomorrow.full if tomorrow else None
+
+
+class RecommendationSensor(LoadEntity, BinarySensorEntity):
+    """On: by the surplus rules the load should run now (also in manual)."""
+
+    @property
+    def is_on(self) -> bool | None:
+        """Return the recommendation of the last minute."""
+        return self.status.recommended
