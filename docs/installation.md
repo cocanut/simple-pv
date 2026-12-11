@@ -108,7 +108,13 @@ All options are in the visual card editor: title, days, then a section for
 the battery and one for photovoltaics. Each section has a main switch, a
 colour for all its curves (Home Assistant's colour list) and a switch per
 curve; switches for P10 and P90 only appear when the forecast provides them.
-All curves are thin lines: P10 solid, P50 dashed, P90 dotted.
+All curves are thin lines: P10 solid, P50 dashed, P90 dotted. The editor
+calls them "Forecast cautious (90% certainty)", "medium (50% certainty)" and
+"optimistic (10% certainty)": with 90 % certainty there will be at least the
+cautious value. For PV these are the forecast's own quantiles; the battery
+curves are scenarios calculated from them, so there the certainty is only
+approximate. The legend shows "Battery (%)" and "Photovoltaics (kW)"; the
+tooltip names each curve, for example "Battery, cautious".
 
 ```yaml
 type: custom:simple-pv-forecast-card
@@ -116,9 +122,9 @@ title: Strom Prognose  # empty or missing: no title, like other HA cards
 days: 3             # days ahead, 1 to 7 (never more than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
-show_p10: true      # forecast cautious 10%, solid line
-show_p50: true      # forecast realistic 50%, dashed line
-show_p90: false     # forecast optimistic 90%, dotted line
+show_p10: true      # forecast cautious (90% certainty), solid line
+show_p50: true      # forecast medium (50% certainty), dashed line
+show_p90: false     # forecast optimistic (10% certainty), dotted line
 soc_basis: usable   # real: state of charge of the inverter; usable: the
                     # sensor "Usable state of charge" (curves and area converted)
 show_reserve: true  # emergency reserve: area between discharge limit and

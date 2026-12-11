@@ -261,7 +261,8 @@ test("0.6.2 names: forecasts and the reserve switch", () => {
   const de = L.TEXT.de;
   assert.deepEqual(
     [de.show_p10, de.show_p50, de.show_p90],
-    ["Prognose vorsichtig 10%", "Prognose realistisch 50%", "Prognose optimistisch 90%"],
+    // renamed in 0.7.2
+    ["Prognose vorsichtig (90 % Sicherheit)", "Prognose mittel (50 % Sicherheit)", "Prognose optimistisch (10 % Sicherheit)"],
   );
   assert.deepEqual([de.show_pv_p10, de.show_pv_p50, de.show_pv_p90], [de.show_p10, de.show_p50, de.show_p90]);
   assert.equal(de.show_reserve, "Notstrom-Reserve");
@@ -368,4 +369,35 @@ test("0.7.1 empty card: drawn again when the dashboard attaches it again", () =>
   card.disconnectedCallback(); // view change: the chart is removed
   card.connectedCallback(); // back: drawn again without a new state
   assert.equal(renders, 2);
+});
+
+// Version 0.7.2 (agreed 11 Dec 2026)
+
+test("0.7.2 legend: 'Batterie (%)' and 'Photovoltaik (kW)' without P10/P50/P90", () => {
+  const de = L.TEXT.de;
+  const items = plain(L.legendItems(spec({ soc_basis: "usable" }), de));
+  assert.deepEqual(items.map((i) => i.label), ["Batterie (%)", "Photovoltaik (kW)", "Notstrom-Reserve"]);
+  assert.deepEqual(plain(L.legendItems(spec({ soc_basis: "real" }), de)).map((i) => i.label)[0], "Batterie (%)");
+  assert.deepEqual(plain(L.legendItems(spec({ show_battery: false }), L.TEXT.en)).map((i) => i.label), ["Photovoltaics (kW)"]);
+});
+
+test("0.7.2 lines: variant C, dashes 10/8 px, dots 7 px apart", () => {
+  assert.deepEqual(plain(L.DASH.p50), [10, 8]);
+  assert.deepEqual(plain(L.DASH.p90), [1.5, 7]);
+});
+
+test("0.7.2 names: cautious/medium/optimistic with certainty, in editor and tooltip", () => {
+  const de = L.TEXT.de;
+  assert.deepEqual([de.show_pv_p10, de.show_pv_p50, de.show_pv_p90], [de.show_p10, de.show_p50, de.show_p90]);
+  assert.equal(L.TEXT.en.show_p50, "Forecast medium (50% certainty)");
+  const s = spec({});
+  const labels = s.series.map((x) => L.curveLabel(x, de));
+  assert.deepEqual(labels, [
+    "Batterie, vorsichtig",
+    "Batterie, mittel",
+    "Batterie, optimistisch",
+    "Photovoltaik, vorsichtig",
+    "Photovoltaik, mittel",
+    "Photovoltaik, optimistisch",
+  ]);
 });

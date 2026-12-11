@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2
+
+Card:
+
+- Legend: "Battery (%)" and "Photovoltaics (kW)", without P10/P50/P90
+- Curve names in the editor: "Forecast cautious (90% certainty)", "medium
+  (50% certainty)", "optimistic (10% certainty)"; the tooltip says for
+  example "Battery, cautious"
+- Wider dashes (P50) and dots further apart (P90)
+
 ## 0.7.1
 
 Card:
