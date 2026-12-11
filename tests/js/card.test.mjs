@@ -483,9 +483,91 @@ test("0.8.0 areas: battery look back and forecast filled, never into the emergen
   // the measured 15 % lies inside the reserve: the area stays at its top
   const column = s.data[s.series.findIndex((x) => x.fillOnly && x.key === "h_soc") + 1];
   assert.ok(column.filter((v) => v !== null).every((v) => v === 19));
-  // without the reserve area the battery area goes down to the axis
+  // since 0.8.1 the area also stops there while the reserve area is hidden
   const plainArea = plain(L.chartSeries(visible({}), { ...ALL, show_reserve: false }, SOLCAST_AVAIL(), {}, LIMITS));
-  assert.ok(plainArea.series.filter((x) => x.fillOnly).every((x) => x.floor === null));
+  assert.ok(plainArea.series.filter((x) => x.fillOnly).every((x) => x.floor === 19));
   // PV has no area
   assert.ok(s.series.filter((x) => x.fillOnly).every((x) => x.section === "battery"));
+});
+
+// Version 0.8.1 (agreed 11 Dec 2026)
+
+const configured = (config = {}) => plain(L.chartSeries(visible({}), config, SOLCAST_AVAIL(), {}, LIMITS));
+const hiddenAs = (keys, config = {}) => plain(L.chartSeries(visible({}), L.hideInConfig(config, new Set(keys)), SOLCAST_AVAIL(), {}, LIMITS));
+const legend = (keys = []) => plain(L.legendItems(configured(), L.TEXT.de, new Set(keys)));
+
+test("0.8.1 legend: a tap on 'Batterie (%)' hides all battery curves, areas and the reserve", () => {
+  const s = hiddenAs(["battery"]);
+  assert.ok(s.series.every((x) => x.section === "pv"));
+  assert.equal(s.reserve, null);
+  // the kW axis moves to the left, as with the switch in the settings
+  assert.equal(s.pvSide, "left");
+  assert.deepEqual(s, configured({ show_battery: false }));
+});
+
+test("0.8.1 legend: a tap on 'Photovoltaik (kW)' hides all PV curves", () => {
+  const s = hiddenAs(["pv"]);
+  assert.ok(s.series.every((x) => x.section === "battery"));
+  assert.equal(s.pv, false);
+  assert.deepEqual(s, configured({ show_pv: false }));
+});
+
+test("0.8.1 legend: a tap on 'Notstrom-Reserve' hides only the reserve area", () => {
+  const s = hiddenAs(["reserve"]);
+  assert.equal(s.reserve, null);
+  assert.deepEqual(s.series, configured().series);
+});
+
+test("0.8.1 legend: a second tap shows exactly what the settings show", () => {
+  const card = new Card();
+  let renders = 0;
+  card._render = () => {
+    renders += 1;
+  };
+  card._toggleLegend("battery");
+  assert.deepEqual([...card._hidden], ["battery"]);
+  card._toggleLegend("battery");
+  assert.equal(card._hidden.size, 0);
+  card._toggleLegend("unknown");
+  assert.equal(renders, 2);
+  // what the settings switched off stays off
+  const s = hiddenAs([], { show_p50: false });
+  assert.deepEqual(s, configured({ show_p50: false }));
+});
+
+test("0.8.1 legend: hidden entries stay in the legend, greyed out; the settings are not changed", () => {
+  const items = legend(["battery"]);
+  assert.deepEqual(items.map((i) => [i.key, i.label, i.hidden]), [
+    ["battery", "Batterie (%)", true],
+    ["pv", "Photovoltaik (kW)", false],
+    // without the battery the reserve is hidden as well
+    ["reserve", "Notstrom-Reserve", true],
+  ]);
+  assert.deepEqual(legend(["reserve"]).map((i) => i.hidden), [false, false, true]);
+  const config = { show_battery: true };
+  L.hideInConfig(config, new Set(["battery", "pv", "reserve"]));
+  assert.deepEqual(config, { show_battery: true });
+});
+
+test("0.8.1 legend: everything hidden leaves an empty chart with the legend", () => {
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
+  const s = plain(L.chartSeries(visible({}), L.hideInConfig({}, new Set(["battery", "pv"])), SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  assert.equal(s.series.length, 0);
+  assert.equal(s.now, NOW / 1000);
+  assert.equal(legend(["battery", "pv"]).length, 3);
+});
+
+test("0.8.1 areas: usable basis, reserve 0-10 %: battery areas end at 10 %, never inside the reserve", () => {
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
+  const low = visible({}).map((p) => ({ ...p, p10: 12, p50: 15 }));
+  for (const config of [{}, { show_reserve: false }]) {
+    const s = plain(L.chartSeries(low, { soc_basis: "usable", ...config }, L.availability(low), {}, LIMITS, history, NOW));
+    const areas = s.series.map((x, i) => [x, s.data[i + 1]]).filter(([x]) => x.fillOnly);
+    assert.deepEqual(areas.map(([x]) => x.key), ["h_soc", "p10"]);
+    for (const [x, column] of areas) {
+      assert.equal(x.floor, 10);
+      assert.ok(column.every((v) => v === null || v >= 10));
+    }
+  }
+  assert.deepEqual(configured({ soc_basis: "usable" }).reserve.range, [0, 10]);
 });

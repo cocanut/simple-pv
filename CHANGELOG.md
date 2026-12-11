@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1
+
+Card:
+
+- Click or tap a legend entry ("Battery (%)", "Photovoltaics (kW)",
+  "Emergency reserve") to hide or show its curves, like in Home
+  Assistant's statistics graphs. Hidden entries are greyed out; the card
+  settings are not changed
+- The battery area stops at the top of the emergency reserve also while the
+  reserve is hidden
+
 ## 0.8.0
 
 After the update: add **PV power (measured)** under **Configure**, step PV

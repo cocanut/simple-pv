@@ -120,7 +120,12 @@ calls them "Forecast cautious (90% certainty)", "medium (50% certainty)" and
 cautious value. For PV these are the forecast's own quantiles; the battery
 curves are scenarios calculated from them, so there the certainty is only
 approximate. The legend shows "Battery (%)" and "Photovoltaics (kW)"; the
-tooltip names each curve, for example "Battery, cautious".
+tooltip names each curve, for example "Battery, cautious". Click or tap a
+legend entry to hide all its curves, like the section switch in the
+settings; it is then greyed out, and a second tap shows it again. The
+emergency reserve can be hidden the same way. This applies to the current
+view only: the card settings stay unchanged, and reloading the page shows
+the card as configured.
 
 ```yaml
 type: custom:simple-pv-forecast-card
@@ -167,8 +172,8 @@ both be 0.
 
 The battery section fills the area under the measured state of charge and
 under its most conservative forecast curve that is switched on (P10 before
-P50 before P90). With the emergency reserve shown, the area stops at its
-top, so the two colours do not mix. The PV curves have no area. The
+P50 before P90). The area stops at the top of the emergency reserve, also
+while the reserve area is hidden, so the two colours never mix. The PV curves have no area. The
 PV axis is on the right, or on the left when the battery section is off. If
 a minimum is not below its maximum, the editor warns and the card scales
 that axis automatically. The card takes the height it needs. The older
