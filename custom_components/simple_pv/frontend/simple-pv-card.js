@@ -392,18 +392,33 @@ function editorSchema(avail, t = TEXT.en) {
   ];
 }
 
-// Legend: one entry per section shown, plus the reserve area
-function legendItems(spec, t) {
+// Legend: one entry per section shown, plus the reserve area. `spec` is the
+// chart as configured; `hidden` holds the keys switched off in the legend
+// (battery, pv, reserve), shown greyed out (agreed 11 Dec 2026)
+function legendItems(spec, t, hidden = new Set()) {
   const items = [];
   for (const [section, label] of [
     ["battery", `${t.batteryLegend} (%)`],
     ["pv", `${t.pvLegend} (kW)`],
   ]) {
     const first = spec.series.find((s) => s.section === section && !s.fillOnly);
-    if (first) items.push({ label, color: first.color });
+    if (first) items.push({ key: section, label, color: first.color, hidden: hidden.has(section) });
   }
-  if (spec.reserve) items.push({ label: t.reserve, color: spec.reserve.color, area: true });
+  if (spec.reserve) {
+    // without the battery there is no % axis for the reserve
+    const off = hidden.has("reserve") || hidden.has("battery");
+    items.push({ key: "reserve", label: t.reserve, color: spec.reserve.color, area: true, hidden: off });
+  }
   return items;
+}
+
+// A legend entry switches its curves off like the card settings would, only
+// for this view: the saved settings stay as they are (agreed 11 Dec 2026)
+const LEGEND_SWITCH = { battery: "show_battery", pv: "show_pv", reserve: "show_reserve" };
+function hideInConfig(config, hidden) {
+  const result = { ...config };
+  for (const key of hidden) if (LEGEND_SWITCH[key]) result[LEGEND_SWITCH[key]] = false;
+  return result;
 }
 
 // Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
@@ -432,8 +447,13 @@ function areaCurve(curves, section) {
 // Area between discharge limit and emergency discharge limit, in the chosen
 // basis (real: e.g. 10 to 19 %, usable: 0 to 10 %); null if there is none
 function reserveArea(cfg, limits) {
-  const { empty, reserve } = limits;
   if (!cfg.show_battery || !cfg.show_reserve) return null;
+  return reserveRange(cfg, limits);
+}
+
+// The emergency reserve in the chosen basis, shown or not
+function reserveRange(cfg, limits) {
+  const { empty, reserve } = limits;
   if (typeof empty !== "number" || typeof reserve !== "number" || !(reserve > empty)) return null;
   return cfg.soc_basis === "usable" ? [0, usableSoc(reserve, empty)] : [empty, reserve];
 }
@@ -446,8 +466,10 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
   const cfg = normalizeConfig(config);
   const usable = cfg.soc_basis === "usable" && typeof limits.empty === "number";
   const reserve = reserveArea(cfg, limits);
-  // the battery area stops at the top of the emergency reserve (agreed 11 Dec 2026)
-  const floor = reserve ? reserve[1] : null;
+  // the battery area stops at the top of the emergency reserve, also while
+  // the reserve area is hidden (agreed 11 Dec 2026)
+  const range = reserveRange(cfg, limits);
+  const floor = range ? range[1] : null;
   const lines = [];
   const areas = [];
   for (const section of Object.keys(SECTIONS)) {
@@ -620,7 +642,10 @@ class SimplePvForecastCard extends HTMLElement {
         .chart { position: relative; padding: 0 8px; min-height: ${HEIGHT}px; }
         .msg { padding: 16px; color: var(--secondary-text-color); }
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
-        .legend span::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
+        .legend button { all: unset; cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+        .legend button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
+        .legend button.off { text-decoration: line-through; opacity: 0.45; }
+        .legend button::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
         .legend .area::before { height: 8px; border: none; background: var(--c); opacity: 0.25; }
         .tooltip { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 6px 8px; border-radius: 6px;
           background: var(--card-background-color, #fff); color: var(--primary-text-color); font-size: 12px; line-height: 1.5;
@@ -629,6 +654,10 @@ class SimplePvForecastCard extends HTMLElement {
         .u-select { background: var(--primary-color, #03a9f4); opacity: 0.15; }
       </style>
       <ha-card><div class="chart"></div><div class="legend"></div></ha-card>`;
+    this.shadowRoot.querySelector(".legend").addEventListener("click", (ev) => {
+      const key = ev.target.closest?.("button[data-key]")?.dataset.key;
+      if (key) this._toggleLegend(key);
+    });
   }
 
   async _render() {
@@ -662,17 +691,21 @@ class SimplePvForecastCard extends HTMLElement {
     if (token !== this._renderToken || !this._state) return;
     const c = this._colors();
     const attrs = this._state.attributes;
-    const spec = chartSeries(
-      points,
-      this._config,
-      availability(points),
-      { battery: c.battery, pv: c.pv, resolve: c.resolve },
-      { empty: attrs.empty_soc, reserve: attrs.reserve_soc, pvMax: attrs.pv_max_power },
-      history,
-      now,
-    );
-    if (!spec.series.length) return message(t.nothing);
-    legendEl.innerHTML = this._legend(spec, t, c);
+    const build = (config) =>
+      chartSeries(
+        points,
+        config,
+        availability(points),
+        { battery: c.battery, pv: c.pv, resolve: c.resolve },
+        { empty: attrs.empty_soc, reserve: attrs.reserve_soc, pvMax: attrs.pv_max_power },
+        history,
+        now,
+      );
+    const configured = build(this._config);
+    if (!configured.series.length) return message(t.nothing);
+    const hidden = this._hidden;
+    const spec = hidden.size ? build(hideInConfig(this._config, hidden)) : configured;
+    legendEl.innerHTML = this._legend(configured, t, hidden);
 
     const shape = JSON.stringify([spec.series, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
@@ -744,14 +777,29 @@ class SimplePvForecastCard extends HTMLElement {
 
   // "Batterie (%)" and "Photovoltaik (kW)" without P10/P50/P90: the line
   // style and the tooltip tell the curves apart (agreed 11 Dec 2026)
-  _legend(spec, t, c) {
-    return legendItems(spec, t)
-      .map((item) =>
-        item.area
-          ? `<span class="area" style="--c:${item.color}">${esc(item.label)}</span>`
-          : `<span style="--c:${item.color};--w:${LINE_WIDTH}px;--s:solid">${esc(item.label)}</span>`,
-      )
+  // Each entry is a button that hides or shows its curves (agreed 11 Dec 2026)
+  _legend(spec, t, hidden) {
+    return legendItems(spec, t, hidden)
+      .map((item) => {
+        const style = item.area ? `--c:${item.color}` : `--c:${item.color};--w:${LINE_WIDTH}px;--s:solid`;
+        const cls = [item.area ? "area" : "", item.hidden ? "off" : ""].filter(Boolean).join(" ");
+        return `<button type="button" data-key="${item.key}" class="${cls}" style="${style}" aria-pressed="${!item.hidden}">${esc(item.label)}</button>`;
+      })
       .join("");
+  }
+
+  get _hidden() {
+    if (!this.__hidden) this.__hidden = new Set();
+    return this.__hidden;
+  }
+
+  // Click on a legend entry: switch its curves off or on again
+  _toggleLegend(key) {
+    if (!LEGEND_SWITCH[key]) return;
+    const hidden = this._hidden;
+    if (hidden.has(key)) hidden.delete(key);
+    else hidden.add(key);
+    this._render();
   }
 
   _options(spec, t, c) {
@@ -1018,6 +1066,7 @@ SimplePvForecastCard.logic = {
   DASH,
   curveLabel,
   legendItems,
+  hideInConfig,
   colorOf,
   usableSoc,
   THEME_COLORS,
