@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.0
+
+After the update: add **PV power (measured)** under **Configure**, step PV
+forecast (optional), so the card can show the PV look back.
+
+- New optional field *PV power (measured)* in the wizard and in "Configure"
+- Card: *Days back* (default 1) and *Days ahead* (default 3), both number
+  fields from 0. Left of a red dashed "now" line the card shows the
+  measured state of charge and PV power from Home Assistant's history,
+  solid, in the colour of their section; the battery with an area
+- Card: the battery area stops at the top of the emergency reserve, so the
+  colours no longer mix
+
 ## 0.7.2
 
 Card:

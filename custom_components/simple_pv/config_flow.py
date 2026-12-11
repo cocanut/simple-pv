@@ -43,6 +43,7 @@ from .const import (
     CONF_LOAD_SWITCH,
     CONF_LOAD_THRESHOLD,
     CONF_PV_MAX_POWER,
+    CONF_PV_POWER,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_EMPTY_SOC,
     DEFAULT_BATTERY_MIN_SOC,
@@ -136,6 +137,7 @@ FORECAST_SCHEMA = vol.Schema(
         vol.Required(CONF_FORECAST_P50): _forecast_sensor(),
         vol.Optional(CONF_FORECAST_P10): _forecast_sensor(),
         vol.Optional(CONF_FORECAST_P90): _forecast_sensor(),
+        vol.Optional(CONF_PV_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(
             CONF_PV_MAX_POWER, default=DEFAULT_PV_MAX_POWER
         ): selector.NumberSelector(
@@ -260,7 +262,7 @@ class SimplePvOptionsFlow(OptionsFlow):
         if user_input is not None:
             errors = await _forecast_errors(self.hass, user_input)
             if not errors:
-                for key in FORECAST_KEYS:
+                for key in (*FORECAST_KEYS, CONF_PV_POWER):
                     self._data[key] = user_input.get(key)
                 self._data[CONF_PV_MAX_POWER] = user_input.get(
                     CONF_PV_MAX_POWER, DEFAULT_PV_MAX_POWER
