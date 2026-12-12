@@ -18,6 +18,7 @@ const TEXT = {
     nothing: "Nothing selected",
     notFound: "Entity not found",
     loadError: "Chart library could not be loaded",
+    now: "Now",
     reserve: "Emergency reserve",
     usableSoc: "Usable state of charge",
     days: "Days ahead",
@@ -63,6 +64,7 @@ const TEXT = {
     notFound: "Entität nicht gefunden",
     loadError: "Diagramm-Bibliothek konnte nicht geladen werden",
     reserve: "Notstrom-Reserve",
+    now: "Jetzt",
     usableSoc: "Nutzbarer Ladezustand",
     days: "Tage Vorschau",
     history_days: "Tage Rückschau",
@@ -421,6 +423,10 @@ function hideInConfig(config, hidden) {
   return result;
 }
 
+// PV as steps: each value is the mean of its period, which starts at its
+// time stamp (preview 12 Dec 2026)
+const PV_STEPS = false;
+
 // Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
 const LINE_WIDTH = 1.5;
 // dash lengths in px: variant C, chosen 11 Dec 2026
@@ -493,7 +499,9 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
       lines.push(entry);
     }
   }
-  const series = [...areas, ...lines];
+  // PV lies behind the battery, so low battery curves stay readable (agreed 12 Dec 2026)
+  const pvLines = lines.filter((x) => x.section === "pv");
+  const series = [...pvLines, ...areas, ...lines.filter((x) => x.section !== "pv")];
   const all = [...history, ...points.filter((p) => !history.length || p.ts > history[history.length - 1].ts)];
   const value = (p, x) => {
     let v = p[x.key];
@@ -717,6 +725,7 @@ class SimplePvForecastCard extends HTMLElement {
     this._destroyChart();
     chartEl.innerHTML = "";
     this._shape = shape;
+    this._uPlot = uPlot;
     this._chart = new uPlot(this._options(spec, t, c), spec.data, chartEl);
     this._observeSize(chartEl);
   }
@@ -830,6 +839,7 @@ class SimplePvForecastCard extends HTMLElement {
               stroke: s.color,
               width: s.width,
               ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
+              ...(PV_STEPS && s.section === "pv" && this._uPlot ? { paths: this._uPlot.paths.stepped({ align: 1 }) } : {}),
               points: { show: false },
               spanGaps: true,
             },
@@ -891,7 +901,7 @@ class SimplePvForecastCard extends HTMLElement {
       axes,
       hooks: {
         drawClear: [(u) => card._drawReserve(u, spec)],
-        draw: [(u) => card._drawExtras(u, spec, c)],
+        draw: [(u) => card._drawExtras(u, spec, c, t)],
         setCursor: [(u) => card._tooltip(u, spec, t, fmtFull, number)],
         setScale: [
           (u, key) => {
@@ -920,7 +930,7 @@ class SimplePvForecastCard extends HTMLElement {
     ctx.restore();
   }
 
-  _drawExtras(u, spec, c) {
+  _drawExtras(u, spec, c, t) {
     const { ctx, bbox } = u;
     ctx.save();
     ctx.beginPath();
@@ -950,6 +960,13 @@ class SimplePvForecastCard extends HTMLElement {
       ctx.moveTo(x, bbox.top);
       ctx.lineTo(x, bbox.top + bbox.height);
       ctx.stroke();
+      // labelled "Jetzt" at the top, right of the line (agreed 12 Dec 2026)
+      const dpr = devicePixelRatio;
+      ctx.font = `${12 * dpr}px ${getComputedStyle(this).fontFamily || "sans-serif"}`;
+      ctx.fillStyle = spec.nowColor;
+      ctx.textBaseline = "top";
+      ctx.textAlign = "left";
+      ctx.fillText(t.now, x + 4 * dpr, bbox.top + 4 * dpr);
     }
     ctx.restore();
   }
@@ -967,13 +984,15 @@ class SimplePvForecastCard extends HTMLElement {
       return;
     }
     const rows = [`<b>${esc(fmtFull.format(new Date(u.data[0][idx] * 1000)))}</b>`];
-    spec.series.forEach((s, i) => {
-      const value = u.data[i + 1][idx];
-      if (value == null || s.fillOnly) return;
-      const pv = s.section === "pv";
-      const label = curveLabel(s, t);
-      rows.push(`${esc(label)}: ${esc(number.format(value))} ${pv ? "kW" : "%"}`);
-    });
+    // battery first in the tooltip, although PV is drawn first
+    for (const section of ["battery", "pv"]) {
+      spec.series.forEach((s, i) => {
+        const value = u.data[i + 1][idx];
+        if (value == null || s.fillOnly || s.section !== section) return;
+        const label = curveLabel(s, t);
+        rows.push(`${esc(label)}: ${esc(number.format(value))} ${section === "pv" ? "kW" : "%"}`);
+      });
+    }
     tip.innerHTML = rows.join("<br>");
     tip.style.display = "block";
     const left = u.cursor.left;
