@@ -164,9 +164,9 @@ test("Test 7: y-axis range with validation (min below max)", () => {
 });
 
 test("Test 8: the card asks for no fixed height, so nothing overlaps it", () => {
+  // "auto" since 0.8.2: still the height it needs unless rows are chosen
   const options = new Card().getGridOptions();
-  assert.equal(options.rows, undefined);
-  assert.equal(options.min_rows, undefined);
+  assert.equal(options.rows, "auto");
 });
 
 // Bugfixes 0.5.1 (agreed 10 Dec 2026)
@@ -592,4 +592,36 @@ test("0.8.2 order: PV is drawn behind the battery areas and curves", () => {
 test("0.8.2 now line: labelled 'Jetzt' (en: 'Now')", () => {
   assert.equal(L.TEXT.de.now, "Jetzt");
   assert.equal(L.TEXT.en.now, "Now");
+});
+
+test("0.8.2 curves: all battery and PV curves smooth, forecast and measured", () => {
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
+  const s = plain(L.chartSeries(visible({}), { show_pv_p10: true }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  assert.ok(s.series.length > 4);
+  for (const x of s.series) assert.equal(x.smooth, true, x.key);
+});
+
+test("0.8.2 measured: a jump becomes a smooth 30-minute transition, gaps stay gaps", () => {
+  const steps = [0, 0, 0, 0, 7, 7, 7, 7].map((v, i) => [i * 300e3, v]);
+  const smooth = plain(L.smoothSteps(steps)).map(([, v]) => v);
+  assert.deepEqual(smooth, [0, 7 / 5, 14 / 6, 3, 4, 28 / 6, 28 / 5, 7]);
+  assert.deepEqual(plain(L.smoothSteps([[0, null], [1, 2], [2, 4]])), [[0, null], [1, 3], [2, 3]]);
+  // a constant value stays exactly the same
+  assert.ok(plain(L.smoothSteps(steps.map(([t]) => [t, 15]))).every(([, v]) => v === 15));
+});
+
+test("0.8.2 height: automatic by default; rows from the Layout tab make the chart fill the card", () => {
+  const card = new Card();
+  const options = card.getGridOptions();
+  assert.deepEqual([options.rows, options.min_rows, options.columns, options.min_columns], ["auto", 3, 12, 6]);
+  card.setConfig({});
+  assert.equal(card._fixedHeight(), false);
+  assert.equal(card._chartHeight({ clientHeight: 500 }), 240);
+  card.setConfig({ grid_options: { rows: "auto" } });
+  assert.equal(card._fixedHeight(), false);
+  card.setConfig({ grid_options: { rows: 8 } });
+  assert.equal(card._fixedHeight(), true);
+  assert.equal(card._chartHeight({ clientHeight: 330 }), 330);
+  // never smaller than 80 px
+  assert.equal(card._chartHeight({ clientHeight: 20 }), 80);
 });

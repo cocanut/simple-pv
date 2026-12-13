@@ -104,6 +104,7 @@ const HISTORY_STEP = 300e3;
 const HISTORY_REFRESH = 300e3;
 const NOW_COLOR = "red";
 const HEIGHT = 240;
+const MIN_HEIGHT = 80;
 const UPLOT_JS = "/simple_pv/vendor/uPlot.iife.min.js";
 const UPLOT_CSS = "/simple_pv/vendor/uPlot.min.css";
 
@@ -308,14 +309,32 @@ function resample(samples, from, to, step = HISTORY_STEP) {
   return out;
 }
 
+// Centred moving mean over `radius` steps on each side (3 = 30 minutes in
+// 5-minute steps), so the measured curves are smooth like the 30-minute
+// forecast (agreed 13 Dec 2026); a gap stays a gap
+const SMOOTH_RADIUS = 3;
+function smoothSteps(steps, radius = SMOOTH_RADIUS) {
+  return steps.map(([ts, v], i) => {
+    if (v === null) return [ts, null];
+    let sum = 0;
+    let n = 0;
+    for (let j = Math.max(0, i - radius); j <= Math.min(steps.length - 1, i + radius); j += 1) {
+      if (steps[j][1] === null) continue;
+      sum += steps[j][1];
+      n += 1;
+    }
+    return [ts, sum / n];
+  });
+}
+
 // Look back points before now: { ts, h_soc, h_pv }; forecast points from
 // now on. Both together make the chart's x values.
 function historyPoints(soc, pv, config, now = Date.now()) {
   const back = hoursBack(config) * 3600e3;
   if (!back) return [];
   const from = now - back;
-  const socs = resample(soc || [], from, now);
-  const pvs = new Map(resample(pv || [], from, now));
+  const socs = smoothSteps(resample(soc || [], from, now));
+  const pvs = new Map(smoothSteps(resample(pv || [], from, now)));
   return socs
     .map(([ts, v]) => ({ ts, h_soc: v, h_pv: pvs.get(ts) ?? null }))
     .filter((p) => p.ts < now && (p.h_soc !== null || p.h_pv !== null));
@@ -423,10 +442,6 @@ function hideInConfig(config, hidden) {
   return result;
 }
 
-// PV as steps: each value is the mean of its period, which starts at its
-// time stamp (preview 12 Dec 2026)
-const PV_STEPS = false;
-
 // Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
 const LINE_WIDTH = 1.5;
 // dash lengths in px: variant C, chosen 11 Dec 2026
@@ -484,17 +499,18 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
     const color = colorOf(cfg[s.color], colors[section], colors.resolve);
     const measuredKey = section === "battery" ? "h_soc" : "h_pv";
     if (history.some((p) => typeof p[measuredKey] === "number")) {
-      lines.push({ key: measuredKey, section, quantile: "measured", scale: s.scale, color, width: LINE_WIDTH });
-      if (section === "battery") areas.push({ key: measuredKey, section, scale: s.scale, color, fillOnly: true, floor });
+      lines.push({ key: measuredKey, section, quantile: "measured", scale: s.scale, color, width: LINE_WIDTH, smooth: true });
+      if (section === "battery") areas.push({ key: measuredKey, section, scale: s.scale, color, fillOnly: true, floor, smooth: true });
     }
     const curves = enabledCurves(cfg, avail, section);
     const area = areaCurve(curves, section);
     for (const q of curves) {
-      const entry = { key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH };
+      // smooth curves, monotone so no overshoot (agreed 13 Dec 2026)
+      const entry = { key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH, smooth: true };
       if (DASH[q]) entry.dash = DASH[q];
       if (q === area) {
         entry.area = true;
-        areas.push({ key: s.key(q), section, scale: s.scale, color, fillOnly: true, floor });
+        areas.push({ key: s.key(q), section, scale: s.scale, color, fillOnly: true, floor, smooth: true });
       }
       lines.push(entry);
     }
@@ -599,10 +615,20 @@ class SimplePvForecastCard extends HTMLElement {
     return 6;
   }
 
-  // No fixed rows: the card takes the height it needs, so the card below
-  // does not overlap it (agreed 10 Dec 2026)
+  // Rows "auto" by default: the card takes the height it needs, so the card
+  // below does not overlap it (agreed 10 Dec 2026). Rows chosen in the
+  // Layout tab: the chart fills the card (agreed 13 Dec 2026)
   getGridOptions() {
-    return { columns: 12, min_columns: 6 };
+    return { columns: 12, min_columns: 6, rows: "auto", min_rows: 3 };
+  }
+
+  // A number of rows from the Layout tab: the card has a fixed height
+  _fixedHeight() {
+    return typeof this._config?.grid_options?.rows === "number";
+  }
+
+  _chartHeight(el) {
+    return this._fixedHeight() ? Math.max(el.clientHeight, MIN_HEIGHT) : HEIGHT;
   }
 
   // A new card: title and axis limits filled in, so they can be cleared
@@ -648,6 +674,8 @@ class SimplePvForecastCard extends HTMLElement {
       <style>
         ha-card { padding-bottom: 8px; overflow: hidden; }
         .chart { position: relative; padding: 0 8px; min-height: ${HEIGHT}px; }
+        ha-card.fixed { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; }
+        ha-card.fixed .chart { flex: 1 1 0; min-height: 0; overflow: hidden; }
         .msg { padding: 16px; color: var(--secondary-text-color); }
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
         .legend button { all: unset; cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
@@ -676,7 +704,9 @@ class SimplePvForecastCard extends HTMLElement {
     const root = this.shadowRoot;
     // HA's own card header; an empty title shows none (agreed 11 Dec 2026)
     const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
-    root.querySelector("ha-card").header = title || undefined;
+    const haCard = root.querySelector("ha-card");
+    haCard.header = title || undefined;
+    haCard.classList?.toggle("fixed", this._fixedHeight());
     const chartEl = root.querySelector(".chart");
     const legendEl = root.querySelector(".legend");
     const message = (text) => {
@@ -831,6 +861,7 @@ class SimplePvForecastCard extends HTMLElement {
               width: 0,
               fill: alpha(s.color, 0.18),
               fillTo: (u) => s.floor ?? u.scales[s.scale].min,
+              ...(s.smooth && this._uPlot ? { paths: this._uPlot.paths.spline() } : {}),
               points: { show: false },
             }
           : {
@@ -839,7 +870,7 @@ class SimplePvForecastCard extends HTMLElement {
               stroke: s.color,
               width: s.width,
               ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
-              ...(PV_STEPS && s.section === "pv" && this._uPlot ? { paths: this._uPlot.paths.stepped({ align: 1 }) } : {}),
+              ...(s.smooth && this._uPlot ? { paths: this._uPlot.paths.spline() } : {}),
               points: { show: false },
               spanGaps: true,
             },
@@ -885,7 +916,7 @@ class SimplePvForecastCard extends HTMLElement {
     const card = this;
     return {
       width,
-      height: HEIGHT,
+      height: this._chartHeight(this.shadowRoot.querySelector(".chart")),
       legend: { show: false },
       cursor: {
         drag: { x: true, y: false, setScale: true },
@@ -1005,7 +1036,9 @@ class SimplePvForecastCard extends HTMLElement {
   _observeSize(el) {
     if (this._resize || typeof ResizeObserver === "undefined") return;
     this._resize = new ResizeObserver(() => {
-      if (this._chart) this._chart.setSize({ width: Math.max(el.clientWidth - 16, 200), height: HEIGHT });
+      if (!this._chart) return;
+      const size = { width: Math.max(el.clientWidth - 16, 200), height: this._chartHeight(el) };
+      if (size.width !== this._chart.width || size.height !== this._chart.height) this._chart.setSize(size);
     });
     this._resize.observe(el);
   }
@@ -1074,6 +1107,7 @@ SimplePvForecastCard.logic = {
   hoursBack,
   historySamples,
   resample,
+  smoothSteps,
   historyPoints,
   kwFactor,
   visiblePoints,
