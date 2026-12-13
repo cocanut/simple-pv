@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.2
+
+Card:
+
+- Smooth curves for battery and PV, forecast and measured (the look back is
+  averaged over 30 minutes)
+- PV curves lie behind the battery curves and areas; the tooltip still
+  lists the battery first
+- The red now line is labelled "Jetzt" ("Now")
+- Height: rows chosen in the card's Layout tab make the chart fill the card;
+  "auto" (default) keeps the height it needs
+
 ## 0.8.1
 
 Card:

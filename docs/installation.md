@@ -176,7 +176,11 @@ P50 before P90). The area stops at the top of the emergency reserve, also
 while the reserve area is hidden, so the two colours never mix. The PV curves have no area. The
 PV axis is on the right, or on the left when the battery section is off. If
 a minimum is not below its maximum, the editor warns and the card scales
-that axis automatically. The card takes the height it needs. The older
+that axis automatically. By default the card takes the height it needs
+(Layout tab: rows "auto"). Choose a number of rows in the card's Layout tab
+(sections view) and the chart fills the card. All curves are drawn smooth;
+the measured look back is averaged over 30 minutes for that. The PV curves
+lie behind the battery curves, and the now line is labelled "Now". The older
 option `hours` still works; `days` wins if both are set.
 
 Hover (or tap) for a tooltip with all values at that time. Drag across the
