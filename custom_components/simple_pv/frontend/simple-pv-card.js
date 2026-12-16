@@ -26,6 +26,7 @@ const TEXT = {
     daysError: "Days back and days ahead are both 0: there is nothing to show.",
     measured: "measured",
     titleField: "Title",
+    restore: "Restore defaults",
     show_battery: "Show battery",
     battery_color: "Colour of the battery curves",
     show_p10: "Forecast cautious (90% certainty)",
@@ -71,6 +72,7 @@ const TEXT = {
     daysError: "Tage Rückschau und Tage Vorschau sind beide 0: Es gibt nichts anzuzeigen.",
     measured: "gemessen",
     titleField: "Titel",
+    restore: "Standard wiederherstellen",
     show_battery: "Batterie anzeigen",
     battery_color: "Farbe der Batterie-Kurven",
     show_p10: "Prognose vorsichtig (90 % Sicherheit)",
@@ -117,9 +119,9 @@ const DEFAULTS = {
   show_p50: true,
   show_p90: false,
   soc_basis: "usable",
-  show_reserve: true,
-  reserve_color: "teal",
-  show_pv: true,
+  show_reserve: false,
+  reserve_color: "yellow",
+  show_pv: false,
   pv_color: "orange",
   show_pv_p10: false,
   show_pv_p50: true,
@@ -127,7 +129,8 @@ const DEFAULTS = {
 };
 // A new card starts with these axis limits (agreed 11 Dec 2026); the PV
 // maximum is the max. PV power of the integration
-const NEW_CARD_AXES = { y_min: 0, y_max: 100, pv_y_min: 0 };
+// (since 0.8.3 without a battery minimum: empty means the automatic minimum)
+const NEW_CARD_AXES = { y_max: 100, pv_y_min: 0 };
 const DEFAULT_PV_MAX = 10;
 
 // HA's colour list with its default values: used when the theme does not
@@ -159,7 +162,7 @@ const THEME_COLORS = {
   black: "#000000",
   white: "#ffffff",
 };
-const RESERVE_COLOR = "teal";
+const RESERVE_COLOR = "yellow";
 
 const QUANTILES = ["p10", "p50", "p90"];
 // Battery curves: keys "p10".."p90" (%); PV curves: "pv_p10".."pv_p90" (kW)
@@ -413,36 +416,59 @@ function editorSchema(avail, t = TEXT.en) {
   ];
 }
 
-// Legend: one entry per section shown, plus the reserve area. `spec` is the
-// chart as configured; `hidden` holds the keys switched off in the legend
-// (battery, pv, reserve), shown greyed out (agreed 11 Dec 2026)
-function legendItems(spec, t, hidden = new Set()) {
+// Legend: battery, PV and the reserve (if there is one), always (agreed 16
+// Dec 2026). `all` is the chart with every section on, `shown` the chart as
+// drawn now; what is not drawn is greyed out.
+function legendItems(all, t, shown = all) {
   const items = [];
   for (const [section, label] of [
     ["battery", `${t.batteryLegend} (%)`],
     ["pv", `${t.pvLegend} (kW)`],
   ]) {
-    const first = spec.series.find((s) => s.section === section && !s.fillOnly);
-    if (first) items.push({ key: section, label, color: first.color, hidden: hidden.has(section) });
+    const first = all.series.find((s) => s.section === section && !s.fillOnly);
+    if (!first) continue;
+    const hidden = !shown.series.some((s) => s.section === section);
+    // the battery is drawn as areas since 0.8.3
+    items.push({ key: section, label, color: first.color, area: section === "battery", hidden });
   }
-  if (spec.reserve) {
-    // without the battery there is no % axis for the reserve
-    const off = hidden.has("reserve") || hidden.has("battery");
-    items.push({ key: "reserve", label: t.reserve, color: spec.reserve.color, area: true, hidden: off });
+  if (all.reserve) {
+    items.push({ key: "reserve", label: t.reserve, color: all.reserve.color, area: true, hidden: !shown.reserve });
   }
   return items;
 }
 
-// A legend entry switches its curves off like the card settings would, only
-// for this view: the saved settings stay as they are (agreed 11 Dec 2026)
+// A tap on a legend entry switches its section the other way than the card
+// settings, only for this view: the saved settings stay as they are (agreed
+// 11 and 16 Dec 2026). `toggled` holds the keys tapped an odd number of times.
 const LEGEND_SWITCH = { battery: "show_battery", pv: "show_pv", reserve: "show_reserve" };
-function hideInConfig(config, hidden) {
-  const result = { ...config };
-  for (const key of hidden) if (LEGEND_SWITCH[key]) result[LEGEND_SWITCH[key]] = false;
+function legendConfig(config, toggled) {
+  const result = normalizeConfig(config);
+  for (const key of toggled) if (LEGEND_SWITCH[key]) result[LEGEND_SWITCH[key]] = !result[LEGEND_SWITCH[key]];
   return result;
 }
 
-// Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026)
+// Every section on: what the legend can offer
+function allSections(config) {
+  return { ...normalizeConfig(config), show_battery: true, show_pv: true, show_reserve: true };
+}
+
+// "Standard wiederherstellen": the settings of a new card; title, entity and
+// HA's own keys (layout, visibility) stay (agreed 16 Dec 2026)
+const KEPT_KEYS = ["type", "entity", "title", "grid_options", "layout_options", "view_layout", "visibility"];
+function restoredConfig(config, pvMax) {
+  const kept = Object.fromEntries(KEPT_KEYS.filter((k) => k in config).map((k) => [k, config[k]]));
+  return {
+    ...kept,
+    history_days: DEFAULT_HISTORY_DAYS,
+    days: DEFAULT_DAYS,
+    ...DEFAULTS,
+    ...NEW_CARD_AXES,
+    pv_y_max: pvMax > 0 ? pvMax : DEFAULT_PV_MAX,
+  };
+}
+
+// Thin lines; P10 solid, P50 dashed, P90 dotted (agreed 11 Dec 2026), for PV;
+// the battery has areas only since 0.8.3
 const LINE_WIDTH = 1.5;
 // dash lengths in px: variant C, chosen 11 Dec 2026
 const DASH = { p10: undefined, p50: [10, 8], p90: [1.5, 7] };
@@ -459,11 +485,11 @@ function enabledCurves(cfg, avail, section) {
   return QUANTILES.filter((q) => avail[section][q] && cfg[s.toggle(q)]);
 }
 
-// Battery: area under the most conservative curve that is on (P10 before
-// P50 before P90); PV: no area (agreed 11 Dec 2026)
-function areaCurve(curves, section) {
-  return section === "battery" && curves.length ? curves[0] : null;
-}
+// Battery as a fan of areas without lines (agreed 16 Dec 2026): each area
+// reaches down to the next lower curve that is on, the lowest down to the
+// reserve or the axis, so each band has exactly its opacity. Opacity:
+// optimistic 10 %, medium 50 %, cautious 90 %, measured opaque.
+const AREA_OPACITY = { p90: 0.1, p50: 0.5, p10: 0.9, measured: 1 };
 
 // Area between discharge limit and emergency discharge limit, in the chosen
 // basis (real: e.g. 10 to 19 %, usable: 0 to 10 %); null if there is none
@@ -477,6 +503,14 @@ function reserveRange(cfg, limits) {
   const { empty, reserve } = limits;
   if (typeof empty !== "number" || typeof reserve !== "number" || !(reserve > empty)) return null;
   return cfg.soc_basis === "usable" ? [0, usableSoc(reserve, empty)] : [empty, reserve];
+}
+
+// Battery axis minimum without a fixed value (agreed 16 Dec 2026): 0 %, or
+// the top of the emergency reserve while the reserve is hidden; back to 0 %
+// as soon as a battery curve shown goes below that top.
+function autoMinimum(cfg, range, lowest) {
+  if (!range || cfg.show_reserve) return 0;
+  return Number.isFinite(lowest) && lowest < range[1] - 0.05 ? 0 : range[1];
 }
 
 // Data columns and series for uPlot. `points` are the forecast points,
@@ -498,19 +532,28 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
     if (!cfg[s.master]) continue;
     const color = colorOf(cfg[s.color], colors[section], colors.resolve);
     const measuredKey = section === "battery" ? "h_soc" : "h_pv";
+    const battery = section === "battery";
+    // battery values without a line: for the tooltip and the cursor point
+    const line = (key, quantile) => ({
+      key, section, quantile, scale: s.scale, color, width: battery ? 0 : LINE_WIDTH, smooth: true,
+      ...(battery ? { noLine: true } : {}),
+    });
+    const area = (key, quantile, below) => ({
+      key, section, quantile, scale: s.scale, color, fillOnly: true, floor, smooth: true,
+      opacity: AREA_OPACITY[quantile], below,
+    });
     if (history.some((p) => typeof p[measuredKey] === "number")) {
-      lines.push({ key: measuredKey, section, quantile: "measured", scale: s.scale, color, width: LINE_WIDTH, smooth: true });
-      if (section === "battery") areas.push({ key: measuredKey, section, scale: s.scale, color, fillOnly: true, floor, smooth: true });
+      lines.push(line(measuredKey, "measured"));
+      if (battery) areas.push(area(measuredKey, "measured", null));
     }
-    const curves = enabledCurves(cfg, avail, section);
-    const area = areaCurve(curves, section);
-    for (const q of curves) {
+    let lower = null;
+    for (const q of enabledCurves(cfg, avail, section)) {
       // smooth curves, monotone so no overshoot (agreed 13 Dec 2026)
-      const entry = { key: s.key(q), section, quantile: q, scale: s.scale, color, width: LINE_WIDTH, smooth: true };
-      if (DASH[q]) entry.dash = DASH[q];
-      if (q === area) {
-        entry.area = true;
-        areas.push({ key: s.key(q), section, scale: s.scale, color, fillOnly: true, floor, smooth: true });
+      const entry = line(s.key(q), q);
+      if (!battery && DASH[q]) entry.dash = DASH[q];
+      if (battery) {
+        areas.push(area(s.key(q), q, lower));
+        lower = s.key(q);
       }
       lines.push(entry);
     }
@@ -527,10 +570,17 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
   };
   const data = [all.map((p) => p.ts / 1000), ...series.map((x) => all.map((p) => value(p, x)))];
   const battery = lines.some((x) => x.section === "battery");
+  const yRange = fixedLimits(cfg, "y_min", "y_max");
+  if (yRange[0] === null) {
+    const lowest = Math.min(
+      ...series.flatMap((x, i) => (x.section === "battery" && !x.fillOnly ? data[i + 1].filter((v) => v !== null) : [])),
+    );
+    yRange[0] = autoMinimum(cfg, range, lowest);
+  }
   return {
     data,
     series,
-    yRange: fixedLimits(cfg, "y_min", "y_max"),
+    yRange,
     reserve: reserve && {
       range: reserve,
       color: colorOf(cfg.reserve_color, colorOf(RESERVE_COLOR), colors.resolve),
@@ -551,7 +601,7 @@ function percentSplits(min, max) {
   const step = [5, 10, 20, 25, 50].find((s) => (max - min) / s <= 5) ?? 50;
   const splits = [];
   for (let v = min; v < max; v += step) splits.push(v);
-  if (max - splits[splits.length - 1] < step / 2 && splits.length > 1) splits.pop();
+  if (max - splits[splits.length - 1] <= step / 2 && splits.length > 1) splits.pop();
   splits.push(max);
   return splits;
 }
@@ -739,11 +789,10 @@ class SimplePvForecastCard extends HTMLElement {
         history,
         now,
       );
-    const configured = build(this._config);
-    if (!configured.series.length) return message(t.nothing);
-    const hidden = this._hidden;
-    const spec = hidden.size ? build(hideInConfig(this._config, hidden)) : configured;
-    legendEl.innerHTML = this._legend(configured, t, hidden);
+    const all = build(allSections(this._config));
+    if (!all.series.length) return message(t.nothing);
+    const spec = build(legendConfig(this._config, this._toggled));
+    legendEl.innerHTML = this._legend(all, spec, t);
 
     const shape = JSON.stringify([spec.series, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
@@ -817,8 +866,8 @@ class SimplePvForecastCard extends HTMLElement {
   // "Batterie (%)" and "Photovoltaik (kW)" without P10/P50/P90: the line
   // style and the tooltip tell the curves apart (agreed 11 Dec 2026)
   // Each entry is a button that hides or shows its curves (agreed 11 Dec 2026)
-  _legend(spec, t, hidden) {
-    return legendItems(spec, t, hidden)
+  _legend(all, shown, t) {
+    return legendItems(all, t, shown)
       .map((item) => {
         const style = item.area ? `--c:${item.color}` : `--c:${item.color};--w:${LINE_WIDTH}px;--s:solid`;
         const cls = [item.area ? "area" : "", item.hidden ? "off" : ""].filter(Boolean).join(" ");
@@ -827,17 +876,17 @@ class SimplePvForecastCard extends HTMLElement {
       .join("");
   }
 
-  get _hidden() {
-    if (!this.__hidden) this.__hidden = new Set();
-    return this.__hidden;
+  get _toggled() {
+    if (!this.__toggled) this.__toggled = new Set();
+    return this.__toggled;
   }
 
   // Click on a legend entry: switch its curves off or on again
   _toggleLegend(key) {
     if (!LEGEND_SWITCH[key]) return;
-    const hidden = this._hidden;
-    if (hidden.has(key)) hidden.delete(key);
-    else hidden.add(key);
+    const toggled = this._toggled;
+    if (toggled.has(key)) toggled.delete(key);
+    else toggled.add(key);
     this._render();
   }
 
@@ -859,15 +908,15 @@ class SimplePvForecastCard extends HTMLElement {
               scale: s.scale,
               stroke: "transparent",
               width: 0,
-              fill: alpha(s.color, 0.18),
-              fillTo: (u) => s.floor ?? u.scales[s.scale].min,
+              // a band (down to the next curve) gets its fill from `bands`
+              ...(s.below ? {} : { fill: alpha(s.color, s.opacity ?? 0.18), fillTo: (u) => s.floor ?? u.scales[s.scale].min }),
               ...(s.smooth && this._uPlot ? { paths: this._uPlot.paths.spline() } : {}),
               points: { show: false },
             }
           : {
               label: curveLabel(s, t),
               scale: s.scale,
-              stroke: s.color,
+              stroke: s.noLine ? "transparent" : s.color,
               width: s.width,
               ...(s.dash ? { dash: s.dash, cap: "round" } : {}),
               ...(s.smooth && this._uPlot ? { paths: this._uPlot.paths.spline() } : {}),
@@ -880,7 +929,8 @@ class SimplePvForecastCard extends HTMLElement {
     const axes = [
       {
         stroke: c.text,
-        grid: { stroke: c.grid, width: 1 },
+        // no grid lines, only the ticks (agreed 16 Dec 2026)
+        grid: { show: false },
         ticks: { stroke: c.grid },
         values: (u, splits) =>
           splits.map((v) => {
@@ -893,7 +943,7 @@ class SimplePvForecastCard extends HTMLElement {
       axes.push({
         scale: "%",
         stroke: spec.batteryColor,
-        grid: { stroke: c.grid, width: 1 },
+        grid: { show: false },
         ticks: { stroke: c.grid },
         splits: (u) => percentSplits(u.scales["%"].min, u.scales["%"].max),
         values: (u, splits) => splits.map((v) => `${v} %`),
@@ -906,7 +956,7 @@ class SimplePvForecastCard extends HTMLElement {
         scale: "kW",
         side: spec.pvSide === "right" ? 1 : 3,
         stroke: pvColor,
-        grid: { show: !spec.battery, stroke: c.grid, width: 1 },
+        grid: { show: false },
         ticks: { stroke: c.grid },
         values: (u, splits) => splits.map((v) => `${number.format(v)} kW`),
         size: 56,
@@ -920,7 +970,11 @@ class SimplePvForecastCard extends HTMLElement {
       legend: { show: false },
       cursor: {
         drag: { x: true, y: false, setScale: true },
-        points: { size: (u, i) => (spec.series[i - 1]?.fillOnly ? 0 : 7) },
+        points: {
+          size: (u, i) => (spec.series[i - 1]?.fillOnly ? 0 : 7),
+          stroke: (u, i) => spec.series[i - 1]?.color,
+          fill: (u, i) => spec.series[i - 1]?.color,
+        },
       },
       select: { show: true },
       scales: {
@@ -929,6 +983,11 @@ class SimplePvForecastCard extends HTMLElement {
         kW: { range: (u, min, max) => axisRange(spec.pvRange, min, max, "kW") },
       },
       series,
+      bands: spec.series.flatMap((s, i) => {
+        if (!s.fillOnly || !s.below) return [];
+        const low = spec.series.findIndex((x) => x.fillOnly && x.key === s.below);
+        return low < 0 ? [] : [{ series: [i + 1, low + 1], fill: alpha(s.color, s.opacity) }];
+      }),
       axes,
       hooks: {
         drawClear: [(u) => card._drawReserve(u, spec)],
@@ -968,8 +1027,9 @@ class SimplePvForecastCard extends HTMLElement {
     ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height);
     ctx.clip();
     ctx.lineWidth = devicePixelRatio;
+    // days: thin grey lines (agreed 16 Dec 2026)
     ctx.strokeStyle = c.text;
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = 0.35;
     const min = u.scales.x.min * 1000;
     const midnight = new Date(min);
     midnight.setHours(24, 0, 0, 0);
@@ -1079,8 +1139,13 @@ class SimplePvForecastCardEditor extends HTMLElement {
       });
       this._error = document.createElement("ha-alert");
       this._error.alertType = "warning";
-      this.append(this._form, this._error);
+      // at the very bottom: back to the settings of a new card (agreed 16 Dec 2026)
+      this._restore = document.createElement("ha-button");
+      this._restore.style.marginTop = "16px";
+      this._restore.addEventListener("click", () => this._restoreDefaults());
+      this.append(this._form, this._error, this._restore);
     }
+    this._restore.textContent = t.restore;
     const card = new SimplePvForecastCard();
     const entityId = this._config.entity || card._findEntity(this._hass, "sensor", "soc_forecast");
     const attrs = this._hass.states[entityId]?.attributes || {};
@@ -1090,11 +1155,18 @@ class SimplePvForecastCardEditor extends HTMLElement {
     this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
       ({ title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
+    this._pvMax = Number(attrs.pv_max_power);
     const error = validateConfig(this._config);
     this._error.textContent = error ? t[error] : "";
     this._error.style.display = error ? "" : "none";
   }
 }
+
+SimplePvForecastCardEditor.prototype._restoreDefaults = function () {
+  this._config = restoredConfig(this._config, this._pvMax);
+  this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }));
+  this._render();
+};
 
 SimplePvForecastCard.logic = {
   DEFAULTS,
@@ -1115,11 +1187,14 @@ SimplePvForecastCard.logic = {
   editorSchema,
   chartSeries,
   enabledCurves,
-  areaCurve,
+  AREA_OPACITY,
+  autoMinimum,
+  restoredConfig,
+  allSections,
   DASH,
   curveLabel,
   legendItems,
-  hideInConfig,
+  legendConfig,
   colorOf,
   usableSoc,
   THEME_COLORS,
