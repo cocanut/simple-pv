@@ -188,7 +188,9 @@ a minimum is not below its maximum, the editor warns and the card scales
 that axis automatically. By default the card takes the height it needs
 (Layout tab: rows "auto"). Choose a number of rows in the card's Layout tab
 (sections view) and the chart fills the card. All curves are drawn smooth;
-the measured look back is averaged over 30 minutes for that. The PV lines
+the measured look back is averaged over 30 minutes for that (less towards
+now, so it does not lag). At now, measured and forecast curves meet in the
+current state of charge (and PV power) of the sensors. The PV lines
 lie in front of the battery areas, and the now line is labelled "Now". The older
 option `hours` still works; `days` wins if both are set.
 

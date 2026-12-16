@@ -462,7 +462,9 @@ test("0.8.0 look back: measured battery and PV before now, forecast from now on"
   const pv = L.historySamples([{ s: "2000", lu: (NOW - 2 * H) / 1000 }], L.kwFactor("W"));
   const history = L.historyPoints(L.historySamples(SOC_HISTORY), pv, {}, NOW);
   assert.equal(history[0].ts, NOW - 24 * H);
-  assert.ok(history.every((p) => p.ts < NOW));
+  // before now, and since 0.8.6 one point at now itself, where the forecast starts
+  assert.ok(history.slice(0, -1).every((p) => p.ts < NOW));
+  assert.equal(history.at(-1).ts, NOW);
   assert.equal(history.at(-1).h_pv, 2);
   assert.equal(L.historyPoints(L.historySamples(SOC_HISTORY), pv, { history_days: 0 }, NOW).length, 0);
 
@@ -606,8 +608,9 @@ test("0.8.2 curves: all battery and PV curves smooth, forecast and measured", ()
 test("0.8.2 measured: a jump becomes a smooth 30-minute transition, gaps stay gaps", () => {
   const steps = [0, 0, 0, 0, 7, 7, 7, 7].map((v, i) => [i * 300e3, v]);
   const smooth = plain(L.smoothSteps(steps)).map(([, v]) => v);
-  assert.deepEqual(smooth, [0, 7 / 5, 14 / 6, 3, 4, 28 / 6, 28 / 5, 7]);
-  assert.deepEqual(plain(L.smoothSteps([[0, null], [1, 2], [2, 4]])), [[0, null], [1, 3], [2, 3]]);
+  // the window shrinks towards both ends (since 0.8.6): the ends stay measured
+  assert.deepEqual(smooth, [0, 0, 7 / 5, 3, 4, 28 / 5, 7, 7]);
+  assert.deepEqual(plain(L.smoothSteps([[0, null], [1, 2], [2, 4]])), [[0, null], [1, 3], [2, 4]]);
   // a constant value stays exactly the same
   assert.ok(plain(L.smoothSteps(steps.map(([t]) => [t, 15]))).every(([, v]) => v === 15));
 });
@@ -741,4 +744,71 @@ test("0.8.4 legend: a hidden entry is greyed (text and symbol), not struck throu
   const off = src.split("\n").filter((l) => l.includes(".legend button.off"));
   assert.ok(off.length >= 3);
   assert.ok(off.every((l) => !l.includes("line-through") && l.includes("--disabled-text-color")));
+});
+
+// Version 0.8.6: measured and forecast curves meet at now (agreed 16 Dec 2026)
+
+const MIN = 60e3;
+
+test("0.8.6 now: measured and all forecast curves meet at the current state of charge", () => {
+  // charging: 30 % an hour ago, 40 % half an hour ago, now 42.2 % (since 2 minutes)
+  const soc = [[NOW - 60 * MIN, 30], [NOW - 30 * MIN, 40]];
+  const live = { soc: [NOW - 2 * MIN, 42.2] };
+  // forecast calculated 40 s ago: its first point says 41.9 %
+  const raw = visible({}).map((p, i) => (i === 0 ? { ...p, ts: NOW - 40e3, p10: 41.9, p50: 41.9, p90: 41.9 } : p));
+  const points = L.anchoredForecast(raw, NOW, live);
+  const history = L.historyPoints(soc, [], {}, NOW, live);
+  assert.equal(history.at(-1).ts, NOW);
+  assert.equal(history.at(-1).h_soc, 42.2);
+  assert.equal(points[0].ts, NOW);
+  assert.deepEqual([points[0].p10, points[0].p50, points[0].p90], [42.2, 42.2, 42.2]);
+  const s = plain(L.chartSeries(points, { soc_basis: "real" }, L.availability(points), {}, LIMITS, history, NOW));
+  const at = s.data[0].indexOf(NOW / 1000);
+  assert.ok(at > 0);
+  // exactly one x value at now, all battery series there with 42.2 %
+  assert.equal(s.data[0].filter((x) => x === NOW / 1000).length, 1);
+  const lines = s.series.map((x, i) => [x, s.data[i + 1][at]]).filter(([x]) => !x.fillOnly && x.section === "battery");
+  assert.deepEqual(lines.map(([x, v]) => [x.key, v]), [["h_soc", 42.2], ["p10", 42.2], ["p50", 42.2], ["p90", 42.2]]);
+});
+
+test("0.8.6 now: no gap when the forecast was calculated before the last 5-minute step", () => {
+  // page loaded at 13:40:10, forecast calculated at 13:39:50
+  const now = Date.parse("2026-12-16T13:40:10+01:00");
+  const raw = [
+    { time: new Date(now - 20e3).toISOString(), p10: 40, p50: 40, p90: 40, pv_p10: 1, pv_p50: 1, pv_p90: 1 },
+    { time: new Date(Date.parse("2026-12-16T14:00:00+01:00")).toISOString(), p10: 45, p50: 46, p90: 47, pv_p10: 1, pv_p50: 1, pv_p90: 1 },
+  ];
+  const points = L.anchoredForecast(L.visiblePoints(raw, { days: 1 }, now), now, {});
+  const history = L.historyPoints([[now - 3 * H, 39]], [], {}, now, {});
+  const s = plain(L.chartSeries(points, { soc_basis: "real" }, L.availability(points), {}, LIMITS, history, now));
+  const p50 = s.series.findIndex((x) => x.key === "p50" && !x.fillOnly) + 1;
+  // the forecast has a value at now (from the point 20 s before) and at 14:00
+  const xs = s.data[0];
+  assert.equal(s.data[p50][xs.indexOf(now / 1000)], 40);
+  assert.equal(s.data[p50][xs.indexOf(Date.parse("2026-12-16T14:00:00+01:00") / 1000)], 46);
+  // the last 5-minute step 13:40:00 lies before now and has the measured value
+  assert.ok(xs.includes(Date.parse("2026-12-16T13:40:00+01:00") / 1000));
+});
+
+test("0.8.6 now: values that changed after the last history fetch are used", () => {
+  // history fetched with 30 % up to now; the sensor shows 35 % since 12 minutes
+  const history = L.historyPoints([[NOW - 2 * H, 30]], [], {}, NOW, { soc: [NOW - 12 * MIN, 35] });
+  const steps = history.filter((p) => p.ts >= NOW - 5 * MIN);
+  assert.ok(steps.every((p) => p.h_soc > 33));
+  assert.equal(history.at(-1).h_soc, 35);
+  // a live value older than the history does not go back in time
+  const old = L.historyPoints([[NOW - 2 * H, 30], [NOW - H, 31]], [], {}, NOW, { soc: [NOW - 90 * MIN, 31] });
+  assert.equal(old.at(-1).h_soc, 31);
+});
+
+test("0.8.6 now: live states, PV in kW; unavailable states are left out", () => {
+  const at = new Date(NOW).toISOString();
+  assert.deepEqual(plain(L.liveSample({ state: "42.5", last_changed: at })), [NOW, 42.5]);
+  assert.deepEqual(plain(L.liveSample({ state: "1500", last_changed: at }, L.kwFactor("W"))), [NOW, 1.5]);
+  assert.equal(L.liveSample({ state: "unavailable", last_changed: at }), null);
+  assert.equal(L.liveSample(undefined), null);
+  // without a live state the forecast still starts at now, with its own values
+  const points = L.anchoredForecast(visible({}).map((p) => ({ ...p, ts: p.ts - 30e3 })), NOW, {});
+  assert.equal(points[0].ts, NOW);
+  assert.equal(points[0].p50, 50);
 });

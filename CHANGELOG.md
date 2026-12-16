@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.6
+
+Card fixes:
+
+- Measured and forecast curves meet at now: both use the current state of
+  charge (and the measured PV power) from Home Assistant, no jump any more
+- No gap after now when the forecast was calculated shortly before a
+  5-minute step of the look back
+- Smoothing no longer lags at the ends: the window shrinks towards now
+- Values that changed after the last history fetch (every 5 minutes) are
+  used right away
+
 ## 0.8.5
 
 Fix:

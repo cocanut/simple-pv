@@ -316,12 +316,16 @@ function resample(samples, from, to, step = HISTORY_STEP) {
 // 5-minute steps), so the measured curves are smooth like the 30-minute
 // forecast (agreed 13 Dec 2026); a gap stays a gap
 const SMOOTH_RADIUS = 3;
+// The window shrinks symmetrically towards both ends, so the first and the
+// last value are the measured ones and the curve does not lag behind at
+// now (agreed 16 Dec 2026)
 function smoothSteps(steps, radius = SMOOTH_RADIUS) {
   return steps.map(([ts, v], i) => {
     if (v === null) return [ts, null];
+    const r = Math.min(radius, i, steps.length - 1 - i);
     let sum = 0;
     let n = 0;
-    for (let j = Math.max(0, i - radius); j <= Math.min(steps.length - 1, i + radius); j += 1) {
+    for (let j = i - r; j <= i + r; j += 1) {
       if (steps[j][1] === null) continue;
       sum += steps[j][1];
       n += 1;
@@ -330,17 +334,53 @@ function smoothSteps(steps, radius = SMOOTH_RADIUS) {
   });
 }
 
-// Look back points before now: { ts, h_soc, h_pv }; forecast points from
-// now on. Both together make the chart's x values.
-function historyPoints(soc, pv, config, now = Date.now()) {
+// Look back points: { ts, h_soc, h_pv } in 5-minute steps before now, and
+// one point at now itself. `live` holds the current states [ms, value] of
+// the sensors: they are added to the history (which is fetched only every
+// five minutes) and give the point at now, where the forecast starts too
+// (agreed 16 Dec 2026).
+function historyPoints(soc, pv, config, now = Date.now(), live = {}) {
   const back = hoursBack(config) * 3600e3;
   if (!back) return [];
   const from = now - back;
-  const socs = smoothSteps(resample(soc || [], from, now));
-  const pvs = new Map(smoothSteps(resample(pv || [], from, now)));
+  const steps = (samples, current) => {
+    const all = [...(samples || [])];
+    if (current && !(all.length && all[all.length - 1][0] > current[0])) all.push(current);
+    const grid = resample(all, from, now).filter(([ts]) => ts < now);
+    const last = grid.length ? grid[grid.length - 1][1] : null;
+    grid.push([now, current ? current[1] : last]);
+    return smoothSteps(grid);
+  };
+  const socs = steps(soc, live.soc);
+  const pvs = new Map(steps(pv, live.pv));
   return socs
     .map(([ts, v]) => ({ ts, h_soc: v, h_pv: pvs.get(ts) ?? null }))
-    .filter((p) => p.ts < now && (p.h_soc !== null || p.h_pv !== null));
+    .filter((p) => p.h_soc !== null || p.h_pv !== null);
+}
+
+// Current state of a sensor as [ms, value]; null if it has no number
+function liveSample(state, factor = 1) {
+  const value = Number.parseFloat(state?.state) * factor;
+  const ts = Date.parse(state?.last_changed ?? state?.last_updated);
+  return Number.isFinite(value) && Number.isFinite(ts) ? [ts, value] : null;
+}
+
+// Forecast from now on: the point at now gets the current state of charge
+// for all battery curves (and the measured PV power for the PV curves, if
+// there is one), so measured and forecast curves meet there; the forecast
+// values otherwise come from the last forecast point at or before now. The
+// forecast may be calculated a little before now (every minute).
+function anchoredForecast(points, now, live = {}) {
+  const before = points.filter((p) => p.ts <= now);
+  const after = points.filter((p) => p.ts > now);
+  const base = before.length ? before[before.length - 1] : null;
+  if (!base) return after;
+  const anchor = { ...base, ts: now };
+  for (const q of QUANTILES) {
+    if (live.soc && typeof anchor[q] === "number") anchor[q] = live.soc[1];
+    if (live.pv && typeof anchor[`pv_${q}`] === "number") anchor[`pv_${q}`] = live.pv[1];
+  }
+  return [anchor, ...after];
 }
 
 // W, kW or MW to kW
@@ -562,7 +602,13 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
   // from 0.8.2, while the battery still had lines)
   const pvLines = lines.filter((x) => x.section === "pv");
   const series = [...areas, ...lines.filter((x) => x.section !== "pv"), ...pvLines];
-  const all = [...history, ...points.filter((p) => !history.length || p.ts > history[history.length - 1].ts)];
+  // look back, then forecast; a point at the same time (now) is one point
+  const last = history[history.length - 1];
+  const rest = points.filter((p) => !last || p.ts >= last.ts);
+  const all =
+    last && rest.length && rest[0].ts === last.ts
+      ? [...history.slice(0, -1), { ...rest[0], ...last }, ...rest.slice(1)]
+      : [...history, ...rest];
   const value = (p, x) => {
     let v = p[x.key];
     if (typeof v !== "number") return null;
@@ -770,9 +816,10 @@ class SimplePvForecastCard extends HTMLElement {
     };
     if (!this._state) return message(t.notFound);
     const now = Date.now();
-    const points = visiblePoints(this._state.attributes.forecast, this._config, now);
+    const live = this._live(this._state.attributes);
+    const points = anchoredForecast(visiblePoints(this._state.attributes.forecast, this._config, now), now, live);
     const measured = this._history(this._state.attributes);
-    const history = historyPoints(measured.soc, measured.pv, this._config, now);
+    const history = historyPoints(measured.soc, measured.pv, this._config, now, live);
     if (points.length < 2 && history.length < 2) return message(t.noData);
     let uPlot;
     try {
@@ -852,6 +899,16 @@ class SimplePvForecastCard extends HTMLElement {
         if (this.isConnected !== false) this._render();
       });
     return cached || empty;
+  }
+
+  // Current states of the state of charge and the PV power sensor
+  _live(attrs) {
+    const states = this._hass?.states || {};
+    const pv = states[attrs.pv_power_entity];
+    return {
+      soc: liveSample(states[attrs.soc_entity]),
+      pv: pv ? liveSample(pv, kwFactor(pv.attributes?.unit_of_measurement)) : null,
+    };
   }
 
   _colors() {
@@ -1186,6 +1243,8 @@ SimplePvForecastCard.logic = {
   historySamples,
   resample,
   smoothSteps,
+  liveSample,
+  anchoredForecast,
   historyPoints,
   kwFactor,
   visiblePoints,
