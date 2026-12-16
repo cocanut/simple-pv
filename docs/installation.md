@@ -120,12 +120,12 @@ calls them "Forecast cautious (90% certainty)", "medium (50% certainty)" and
 cautious value. For PV these are the forecast's own quantiles; the battery
 curves are scenarios calculated from them, so there the certainty is only
 approximate. The legend shows "Battery (%)" and "Photovoltaics (kW)"; the
-tooltip names each curve, for example "Battery, cautious". Click or tap a
-legend entry to hide all its curves, like the section switch in the
-settings; it is then greyed out, and a second tap shows it again. The
-emergency reserve can be hidden the same way. This applies to the current
-view only: the card settings stay unchanged, and reloading the page shows
-the card as configured.
+tooltip names each curve, for example "Battery, cautious". The legend always
+lists battery, PV and the emergency reserve (if the integration has one);
+what is not drawn is greyed out. Click or tap an entry to hide or show its
+curves, like the section switch in the settings. This applies to the
+current view only: the card settings stay unchanged, and reloading the page
+shows the card as configured.
 
 ```yaml
 type: custom:simple-pv-forecast-card
@@ -135,17 +135,18 @@ days: 3             # days ahead ("Tage Vorschau"), 0 or more (never more
                     # than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
-show_p10: true      # forecast cautious (90% certainty), solid line
-show_p50: true      # forecast medium (50% certainty), dashed line
-show_p90: false     # forecast optimistic (10% certainty), dotted line
+show_p10: true      # forecast cautious (90% certainty), area 90 % opaque
+show_p50: true      # forecast medium (50% certainty), area 50 % opaque
+show_p90: false     # forecast optimistic (10% certainty), area 10 % opaque
 soc_basis: usable   # real: state of charge of the inverter; usable: the
                     # sensor "Usable state of charge" (curves and area converted)
-show_reserve: true  # emergency reserve: area between discharge limit and
+show_reserve: false # emergency reserve: area between discharge limit and
                     # emergency discharge limit (only if the first is lower)
-reserve_color: teal # emergency reserve colour; HA colour name or any CSS colour
-y_min: 0            # 0 to 99 %; empty: automatic
+reserve_color: yellow # emergency reserve colour; HA colour name or any CSS colour
+y_min:              # 0 to 99 %; empty: automatic (see below)
 y_max: 100          # 1 to 100 %; empty: automatic
-show_pv: true       # PV section: PV forecast in kW
+show_pv: false      # PV section: PV forecast in kW (P10 solid, P50 dashed,
+                    # P90 dotted)
 pv_color: orange    # HA colour name or any CSS colour
 show_pv_p10: false
 show_pv_p50: true
@@ -154,10 +155,15 @@ pv_y_min: 0         # kW; empty: automatic
 pv_y_max: 10        # kW; empty: automatic
 ```
 
-All options are optional. The values above are the defaults (since 0.7.1).
-A new card gets the title, 0 to 100 % and 0 kW to the integration's
-"Max. PV power" filled in. Clear a field to drop the title or to let the
-axis scale itself: the % axis in steps of 20 within 0 to 100 %, the kW axis
+All options are optional. The values above are the defaults (since 0.8.3).
+A new card gets the title, a maximum of 100 % and 0 kW to the integration's
+"Max. PV power" filled in. **Restore defaults** at the bottom of the card
+editor sets all of this again; title, entity and the Layout tab stay. Clear
+a field to drop the title or to let the axis scale itself. The automatic
+battery minimum is 0 %, or the top of the emergency reserve while the
+reserve is hidden (in the settings or the legend); as soon as a battery
+curve shown goes below that top, it is 0 % again, so the whole range is
+visible. The automatic maximum goes up in steps of 20 to 100 %, the kW axis
 from 0 kW with a little room above the highest value shown. With
 `soc_basis: usable` but no discharge limit set, the curves show the real
 state of charge.
@@ -170,10 +176,13 @@ from Home Assistant's history, so they reach back at most as far as the
 recorder keeps data (10 days by default). Days back and days ahead cannot
 both be 0.
 
-The battery section fills the area under the measured state of charge and
-under its most conservative forecast curve that is switched on (P10 before
-P50 before P90). The area stops at the top of the emergency reserve, also
-while the reserve area is hidden, so the two colours never mix. The PV curves have no area. The
+The battery is drawn as areas without lines, a fan: the measured state of
+charge opaque, the cautious forecast 90 %, medium 50 % and optimistic 10 %
+opaque. Each area reaches down to the next lower curve that is on, the
+lowest down to the top of the emergency reserve (also while the reserve is
+hidden), so each band has exactly its opacity and the colours never mix.
+The PV curves are lines without an area. The chart has no grid lines, only
+ticks on the axes and thin grey lines at midnight. The
 PV axis is on the right, or on the left when the battery section is off. If
 a minimum is not below its maximum, the editor warns and the card scales
 that axis automatically. By default the card takes the height it needs

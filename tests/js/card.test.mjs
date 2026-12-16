@@ -79,7 +79,9 @@ const section = (schema, name) => schema.find((f) => f.name === name);
 const LIMITS = { empty: 10, reserve: 19 };
 // Tests before 0.6.2 assume every curve on, the real state of charge and
 // theme colours; the defaults of 0.6.2 are tested on their own below
+// (since 0.8.3 also PV and the reserve on, both off by default now)
 const ALL = {
+  show_pv: true, show_reserve: true, reserve_color: "teal",
   show_p90: true, show_pv_p10: true, show_pv_p90: true, soc_basis: "real", battery_color: null, pv_color: null,
 };
 // The lines only, battery first as in the tooltip; the battery areas
@@ -128,7 +130,8 @@ test("Test 2: a section's main switch hides all its curves (and the reserve area
 test("Test 3: one colour per section, also for its area", () => {
   const s = spec({ battery_color: [10, 20, 30], pv_color: [200, 100, 0] });
   for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "rgb(200, 100, 0)" : "rgb(10, 20, 30)");
-  assert.equal(s.series.find((x) => x.area).color, "rgb(10, 20, 30)");
+  const full = plain(L.chartSeries(visible({}), { ...ALL, battery_color: [10, 20, 30] }, SOLCAST_AVAIL(), {}, LIMITS));
+  assert.ok(full.series.filter((x) => x.fillOnly).every((x) => x.color === "rgb(10, 20, 30)"));
   // no colour chosen: the theme colour
   assert.equal(spec({}).series[0].color, "#039be5");
   assert.equal(L.alpha("rgb(10, 20, 30)", 0.2), "rgba(10, 20, 30,0.2)");
@@ -154,7 +157,8 @@ test("Test 7: y-axis range with validation (min below max)", () => {
   assert.equal(L.validateConfig({ y_min: 50, y_max: 50 }), "yError");
   assert.equal(L.validateConfig({ y_min: 10, y_max: 90 }), null);
   // invalid: the card scales automatically until it is fixed (since 0.7.1)
-  assert.deepEqual(spec({ y_min: 60, y_max: 40 }).yRange, [null, null]);
+  // (the automatic minimum is 0 % with the reserve shown, since 0.8.3)
+  assert.deepEqual(spec({ y_min: 60, y_max: 40 }).yRange, [0, null]);
   const battery = section(L.editorSchema(SOLCAST_AVAIL()), "battery_section").schema;
   const min = battery.find((f) => f.name === "y_min").selector.number;
   const max = battery.find((f) => f.name === "y_max").selector.number;
@@ -211,7 +215,7 @@ test("0.6 reserve area: between discharge limit and emergency discharge limit, s
   assert.equal(spec({ reserve_color: "red" }).reserve.color, "#f44336");
   assert.equal(spec({ show_reserve: false }).reserve, null);
   // the old switch of the dashed line still hides it
-  assert.equal(spec({ show_limit: false }).reserve, null);
+  assert.equal(spec({ show_reserve: undefined, show_limit: false }).reserve, null);
   // equal limits (both 0 % after setup): no area
   assert.equal(spec({}, SOLCAST_AVAIL(), undefined, { empty: 0, reserve: 0 }).reserve, null);
   // the dashed line is gone
@@ -249,22 +253,23 @@ test("0.6 axis: the left axis has the battery colour", () => {
 // Version 0.6.2 (agreed 10 Dec 2026)
 
 test("0.6.2 defaults of a new card", () => {
-  const s = lines(plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS)));
+  // (PV and reserve off by default since 0.8.3)
+  const s = lines(plain(L.chartSeries(visible({}), { show_pv: true, show_reserve: true }, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS)));
   // battery green, P10 and P50 on the usable state of charge; PV orange, P50
   assert.deepEqual(keys(s), ["p10", "p50", "pv_p50"]);
   assert.equal(s.usable, true);
   for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "#ff9800" : "#4caf50");
-  // reserve area (teal since 0.7.1), only when discharge limit < emergency discharge limit
-  assert.deepEqual(s.reserve, { range: [0, 10], color: "#009688" });
-  const equal = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, { empty: 19, reserve: 19 }));
+  // reserve area (yellow since 0.8.3), only when discharge limit < emergency discharge limit
+  assert.deepEqual(s.reserve, { range: [0, 10], color: "#ffeb3b" });
+  const equal = plain(L.chartSeries(visible({}), { show_reserve: true }, SOLCAST_AVAIL(), {}, { empty: 19, reserve: 19 }));
   assert.equal(equal.reserve, null);
   assert.equal(L.hoursAhead({}), 72);
   const d = L.DEFAULTS;
   assert.deepEqual(
-    [d.battery_color, d.soc_basis, d.show_p10, d.show_p50, d.show_p90, d.reserve_color],
-    ["green", "usable", true, true, false, "teal"],
+    [d.battery_color, d.soc_basis, d.show_p10, d.show_p50, d.show_p90, d.show_reserve, d.reserve_color],
+    ["green", "usable", true, true, false, false, "yellow"],
   );
-  assert.deepEqual([d.pv_color, d.show_pv_p10, d.show_pv_p50, d.show_pv_p90], ["orange", false, true, false]);
+  assert.deepEqual([d.show_pv, d.pv_color, d.show_pv_p10, d.show_pv_p50, d.show_pv_p90], [false, "orange", false, true, false]);
   // without a discharge limit from the integration, "usable" draws the real values
   const noLimits = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, {}));
   assert.equal(noLimits.usable, false);
@@ -300,9 +305,9 @@ test("0.7.1 title: an empty title shows no header, like HA's own cards", () => {
   }
 });
 
-test("0.7.1 lines: P10 solid, P50 dashed, P90 dotted, for battery and PV", () => {
+test("0.7.1 lines: P10 solid, P50 dashed, P90 dotted, for PV (the battery has no lines since 0.8.3)", () => {
   const s = spec({});
-  for (const x of s.series) {
+  for (const x of s.series.filter((x) => x.section === "pv")) {
     assert.equal(x.width, 1.5);
     assert.equal(JSON.stringify(x.dash), JSON.stringify(L.DASH[x.quantile]));
   }
@@ -310,24 +315,20 @@ test("0.7.1 lines: P10 solid, P50 dashed, P90 dotted, for battery and PV", () =>
   assert.ok(L.DASH.p50[0] > L.DASH.p90[0]); // dashes longer than dots
 });
 
-test("0.7.1 areas: battery under the most conservative curve that is on, PV none", () => {
-  const area = (config) => spec({ show_pv: true, ...config }).series.filter((x) => x.area).map((x) => x.key);
-  assert.deepEqual(area({}), ["p10"]);
-  assert.deepEqual(area({ show_p10: false }), ["p50"]);
-  assert.deepEqual(area({ show_p10: false, show_p50: false }), ["p90"]);
-  assert.deepEqual(area({ show_p50: false, show_p90: false }), ["p10"]);
-  assert.deepEqual(area({ show_battery: false }), []);
-  assert.equal(spec({}).bands, undefined);
+test("0.7.1 areas: PV has none (battery: one area per curve since 0.8.3)", () => {
+  const full = plain(L.chartSeries(visible({}), ALL, SOLCAST_AVAIL(), {}, LIMITS));
+  assert.ok(full.series.filter((x) => x.fillOnly).every((x) => x.section === "battery"));
 });
 
-test("0.7.1 reserve colour: named 'Farbe Notstrom-Reserve', teal (Türkisblau) by default", () => {
+test("0.7.1 reserve colour: named 'Farbe Notstrom-Reserve', yellow (Gelb) by default since 0.8.3", () => {
   assert.equal(L.TEXT.de.reserve_color, "Farbe Notstrom-Reserve");
-  assert.equal(L.DEFAULTS.reserve_color, "teal");
+  assert.equal(L.DEFAULTS.reserve_color, "yellow");
   assert.equal(L.THEME_COLORS.teal, "#009688");
 });
 
 test("0.7.1 axes: empty limits scale automatically, battery and PV", () => {
-  assert.deepEqual(spec({}).yRange, [null, null]);
+  // battery: the automatic minimum (0 % with the reserve shown, since 0.8.3)
+  assert.deepEqual(spec({}).yRange, [0, null]);
   assert.deepEqual(spec({}).pvRange, [null, null]);
   assert.deepEqual(spec({ y_min: 20 }).yRange, [20, null]);
   assert.deepEqual(spec({ pv_y_max: "" }).pvRange, [null, null]);
@@ -359,7 +360,6 @@ test("0.7.1 new card: title and axis limits filled in, PV maximum = max. PV powe
     title: "Strom Prognose",
     history_days: 1,
     days: 3,
-    y_min: 0,
     y_max: 100,
     pv_y_min: 0,
     pv_y_max: 8.5,
@@ -486,7 +486,7 @@ test("0.8.0 areas: battery look back and forecast filled, never into the emergen
   const history = L.historyPoints(L.historySamples([{ s: "15", lu: (NOW - 30 * H) / 1000 }]), [], {}, NOW);
   const s = plain(L.chartSeries(visible({}), { ...ALL, soc_basis: "real" }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
   const areas = s.series.filter((x) => x.fillOnly);
-  assert.deepEqual(areas.map((x) => x.key), ["h_soc", "p10"]);
+  assert.deepEqual(areas.map((x) => x.key), ["h_soc", "p10", "p50", "p90"]);
   assert.ok(areas.every((x) => x.floor === 19 && x.section === "battery"));
   // the measured 15 % lies inside the reserve: the area stays at its top
   const column = s.data[s.series.findIndex((x) => x.fillOnly && x.key === "h_soc") + 1];
@@ -498,30 +498,31 @@ test("0.8.0 areas: battery look back and forecast filled, never into the emergen
   assert.ok(s.series.filter((x) => x.fillOnly).every((x) => x.section === "battery"));
 });
 
-// Version 0.8.1 (agreed 11 Dec 2026)
+// Version 0.8.1 (agreed 11 Dec 2026), legend changed for 0.8.3
 
-const configured = (config = {}) => plain(L.chartSeries(visible({}), config, SOLCAST_AVAIL(), {}, LIMITS));
-const hiddenAs = (keys, config = {}) => plain(L.chartSeries(visible({}), L.hideInConfig(config, new Set(keys)), SOLCAST_AVAIL(), {}, LIMITS));
-const legend = (keys = []) => plain(L.legendItems(configured(), L.TEXT.de, new Set(keys)));
+const ON = { show_pv: true, show_reserve: true };
+const configured = (config = ON) => plain(L.chartSeries(visible({}), config, SOLCAST_AVAIL(), {}, LIMITS));
+const tapped = (keys, config = ON) => plain(L.chartSeries(visible({}), L.legendConfig(config, new Set(keys)), SOLCAST_AVAIL(), {}, LIMITS));
+const legend = (keys = [], config = ON) => plain(L.legendItems(configured(L.allSections(config)), L.TEXT.de, tapped(keys, config)));
 
 test("0.8.1 legend: a tap on 'Batterie (%)' hides all battery curves, areas and the reserve", () => {
-  const s = hiddenAs(["battery"]);
+  const s = tapped(["battery"]);
   assert.ok(s.series.every((x) => x.section === "pv"));
   assert.equal(s.reserve, null);
   // the kW axis moves to the left, as with the switch in the settings
   assert.equal(s.pvSide, "left");
-  assert.deepEqual(s, configured({ show_battery: false }));
+  assert.deepEqual(s, configured({ ...ON, show_battery: false }));
 });
 
 test("0.8.1 legend: a tap on 'Photovoltaik (kW)' hides all PV curves", () => {
-  const s = hiddenAs(["pv"]);
+  const s = tapped(["pv"]);
   assert.ok(s.series.every((x) => x.section === "battery"));
   assert.equal(s.pv, false);
-  assert.deepEqual(s, configured({ show_pv: false }));
+  assert.deepEqual(s, configured({ ...ON, show_pv: false }));
 });
 
 test("0.8.1 legend: a tap on 'Notstrom-Reserve' hides only the reserve area", () => {
-  const s = hiddenAs(["reserve"]);
+  const s = tapped(["reserve"]);
   assert.equal(s.reserve, null);
   assert.deepEqual(s.series, configured().series);
 });
@@ -533,14 +534,14 @@ test("0.8.1 legend: a second tap shows exactly what the settings show", () => {
     renders += 1;
   };
   card._toggleLegend("battery");
-  assert.deepEqual([...card._hidden], ["battery"]);
+  assert.deepEqual([...card._toggled], ["battery"]);
   card._toggleLegend("battery");
-  assert.equal(card._hidden.size, 0);
+  assert.equal(card._toggled.size, 0);
   card._toggleLegend("unknown");
   assert.equal(renders, 2);
   // what the settings switched off stays off
-  const s = hiddenAs([], { show_p50: false });
-  assert.deepEqual(s, configured({ show_p50: false }));
+  const s = tapped([], { ...ON, show_p50: false });
+  assert.deepEqual(s, configured({ ...ON, show_p50: false }));
 });
 
 test("0.8.1 legend: hidden entries stay in the legend, greyed out; the settings are not changed", () => {
@@ -553,13 +554,13 @@ test("0.8.1 legend: hidden entries stay in the legend, greyed out; the settings 
   ]);
   assert.deepEqual(legend(["reserve"]).map((i) => i.hidden), [false, false, true]);
   const config = { show_battery: true };
-  L.hideInConfig(config, new Set(["battery", "pv", "reserve"]));
+  L.legendConfig(config, new Set(["battery", "pv", "reserve"]));
   assert.deepEqual(config, { show_battery: true });
 });
 
 test("0.8.1 legend: everything hidden leaves an empty chart with the legend", () => {
   const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
-  const s = plain(L.chartSeries(visible({}), L.hideInConfig({}, new Set(["battery", "pv"])), SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  const s = plain(L.chartSeries(visible({}), L.legendConfig(ON, new Set(["battery", "pv"])), SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
   assert.equal(s.series.length, 0);
   assert.equal(s.now, NOW / 1000);
   assert.equal(legend(["battery", "pv"]).length, 3);
@@ -568,25 +569,26 @@ test("0.8.1 legend: everything hidden leaves an empty chart with the legend", ()
 test("0.8.1 areas: usable basis, reserve 0-10 %: battery areas end at 10 %, never inside the reserve", () => {
   const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
   const low = visible({}).map((p) => ({ ...p, p10: 12, p50: 15 }));
-  for (const config of [{}, { show_reserve: false }]) {
+  for (const config of [{ show_reserve: true }, {}]) {
     const s = plain(L.chartSeries(low, { soc_basis: "usable", ...config }, L.availability(low), {}, LIMITS, history, NOW));
     const areas = s.series.map((x, i) => [x, s.data[i + 1]]).filter(([x]) => x.fillOnly);
-    assert.deepEqual(areas.map(([x]) => x.key), ["h_soc", "p10"]);
+    assert.deepEqual(areas.map(([x]) => x.key), ["h_soc", "p10", "p50"]);
     for (const [x, column] of areas) {
       assert.equal(x.floor, 10);
       assert.ok(column.every((v) => v === null || v >= 10));
     }
   }
-  assert.deepEqual(configured({ soc_basis: "usable" }).reserve.range, [0, 10]);
+  assert.deepEqual(configured({ ...ON, soc_basis: "usable" }).reserve.range, [0, 10]);
 });
 
 // Version 0.8.2 (agreed 12 Dec 2026)
 
 test("0.8.2 order: PV is drawn behind the battery areas and curves", () => {
   const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
-  const s = plain(L.chartSeries(visible({}), { show_pv_p10: true }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  const s = plain(L.chartSeries(visible({}), { show_pv: true, show_pv_p10: true }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
   const order = s.series.map((x) => `${x.section}${x.fillOnly ? " area" : ""}`);
-  assert.deepEqual(order, ["pv", "pv", "battery area", "battery area", "battery", "battery", "battery"]);
+  // (one area per battery curve since 0.8.3)
+  assert.deepEqual(order, ["pv", "pv", "battery area", "battery area", "battery area", "battery", "battery", "battery"]);
 });
 
 test("0.8.2 now line: labelled 'Jetzt' (en: 'Now')", () => {
@@ -624,4 +626,103 @@ test("0.8.2 height: automatic by default; rows from the Layout tab make the char
   assert.equal(card._chartHeight({ clientHeight: 330 }), 330);
   // never smaller than 80 px
   assert.equal(card._chartHeight({ clientHeight: 20 }), 80);
+});
+
+// Version 0.8.3 (agreed 16 Dec 2026)
+
+test("0.8.3 axis minimum: 0 % without a reserve or with the reserve shown", () => {
+  const low = visible({}).map((p) => ({ ...p, p10: 30, p50: 40 }));
+  const min = (config, limits = LIMITS, points = low) =>
+    plain(L.chartSeries(points, config, L.availability(points), {}, limits)).yRange[0];
+  assert.equal(min({ show_reserve: true }), 0);
+  assert.equal(min({ show_reserve: true, soc_basis: "real" }), 0);
+  assert.equal(min({}, {}), 0); // no reserve defined
+  assert.equal(min({}, { empty: 0, reserve: 0 }), 0);
+});
+
+test("0.8.3 axis minimum: top of the reserve while it is hidden, 0 % once a curve goes below", () => {
+  const high = visible({}).map((p) => ({ ...p, p10: 30, p50: 40 }));
+  const min = (config, points) => plain(L.chartSeries(points, config, L.availability(points), {}, LIMITS)).yRange[0];
+  assert.equal(min({}, high), 10); // usable: reserve 0-10 %
+  assert.equal(min({ soc_basis: "real" }, high), 19);
+  // the cautious curve reaches 19 % real = 10 % usable: still the top
+  const atTop = high.map((p, i) => ({ ...p, p10: i === 5 ? 19 : 30 }));
+  assert.equal(min({}, atTop), 10);
+  // it goes into the reserve: the whole range from 0 %
+  const below = high.map((p, i) => ({ ...p, p10: i === 5 ? 15 : 30 }));
+  assert.equal(min({}, below), 0);
+  // a curve that is switched off does not count
+  assert.equal(min({ show_p10: false }, below), 10);
+  // measured values count as well
+  const history = L.historyPoints(L.historySamples([{ s: "12", lu: (NOW - 30 * H) / 1000 }]), [], {}, NOW);
+  assert.equal(plain(L.chartSeries(high, {}, L.availability(high), {}, LIMITS, history, NOW)).yRange[0], 0);
+  // hidden in the legend counts like switched off; a fixed minimum wins
+  assert.equal(plain(L.chartSeries(high, L.legendConfig({ show_reserve: true }, new Set(["reserve"])), L.availability(high), {}, LIMITS)).yRange[0], 10);
+  assert.equal(min({ y_min: 5 }, high), 5);
+  assert.equal(L.autoMinimum({ show_reserve: false }, [0, 10], 10.01), 10);
+  assert.equal(L.autoMinimum({ show_reserve: false }, [0, 10], 9), 0);
+});
+
+test("0.8.3 defaults of a new card: PV off, reserve off and yellow, cautious and medium on, minimum empty", () => {
+  const d = L.DEFAULTS;
+  assert.deepEqual([d.show_pv, d.show_reserve, d.reserve_color, d.show_p10, d.show_p50, d.show_p90], [false, false, "yellow", true, true, false]);
+  assert.equal(L.NEW_CARD_AXES.y_min, undefined);
+  assert.equal(L.NEW_CARD_AXES.y_max, 100);
+});
+
+test("0.8.3 'Standard wiederherstellen': settings of a new card, title, entity and layout stay", () => {
+  const old = {
+    type: "custom:simple-pv-forecast-card", entity: "sensor.f", title: "Mein Akku", grid_options: { rows: 8 },
+    visibility: [{ condition: "screen" }], days: 7, history_days: 2, y_min: 0, y_max: 80, show_pv: true,
+    battery_color: "red", show_p90: true, reserve_color: "teal", pv_y_max: 3, show_limit: false,
+  };
+  const r = plain(L.restoredConfig(old, 8.5));
+  assert.deepEqual(r, {
+    type: "custom:simple-pv-forecast-card", entity: "sensor.f", title: "Mein Akku", grid_options: { rows: 8 },
+    visibility: [{ condition: "screen" }], history_days: 1, days: 3, ...plain(L.DEFAULTS), y_max: 100, pv_y_min: 0, pv_y_max: 8.5,
+  });
+  assert.equal("y_min" in r, false);
+  assert.equal(L.restoredConfig({}, NaN).pv_y_max, 10);
+  assert.equal(L.TEXT.de.restore, "Standard wiederherstellen");
+  assert.equal(L.TEXT.en.restore, "Restore defaults");
+});
+
+test("0.8.3 legend: battery, PV and reserve always listed; what is off in the settings greyed, a tap shows it", () => {
+  // new card: PV and reserve off
+  assert.deepEqual(legend([], {}).map((i) => [i.key, i.hidden]), [["battery", false], ["pv", true], ["reserve", true]]);
+  const s = tapped(["pv", "reserve"], {});
+  assert.ok(s.series.some((x) => x.section === "pv"));
+  assert.deepEqual(s.reserve.range, [0, 10]);
+  assert.deepEqual(legend(["pv", "reserve"], {}).map((i) => i.hidden), [false, false, false]);
+  // without a reserve from the integration no reserve entry
+  const noReserve = plain(L.legendItems(plain(L.chartSeries(visible({}), L.allSections({}), SOLCAST_AVAIL(), {}, {})), L.TEXT.de));
+  assert.deepEqual(noReserve.map((i) => i.key), ["battery", "pv"]);
+  // the battery entry shows an area
+  assert.equal(legend([], {})[0].area, true);
+});
+
+test("0.8.3 fan: battery as areas only, each down to the next lower curve, with its own opacity", () => {
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
+  const s = plain(L.chartSeries(visible({}), { show_p90: true }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
+  const areas = s.series.filter((x) => x.fillOnly);
+  assert.deepEqual(areas.map((x) => [x.key, x.below, x.opacity]), [
+    ["h_soc", null, 1],
+    ["p10", null, 0.9],
+    ["p50", "p10", 0.5],
+    ["p90", "p50", 0.1],
+  ]);
+  // no line on top: the battery values stay for the tooltip, without a stroke
+  const batteryLines = s.series.filter((x) => x.section === "battery" && !x.fillOnly);
+  assert.ok(batteryLines.every((x) => x.noLine && x.width === 0 && x.dash === undefined));
+  // with cautious off, medium reaches down to the reserve
+  const noP10 = plain(L.chartSeries(visible({}), { show_p10: false, show_p90: true }, SOLCAST_AVAIL(), {}, LIMITS));
+  assert.deepEqual(noP10.series.filter((x) => x.fillOnly).map((x) => [x.key, x.below]), [["p50", null], ["p90", "p50"]]);
+  // PV keeps its lines
+  const pv = plain(L.chartSeries(visible({}), { show_pv: true }, SOLCAST_AVAIL(), {}, LIMITS)).series.filter((x) => x.section === "pv");
+  assert.ok(pv.every((x) => x.width === 1.5 && !x.noLine));
+});
+
+test("0.8.3 axis labels: from the reserve top 10 % no crowded 90 % and 100 %", () => {
+  assert.deepEqual(plain(L.percentSplits(10, 100)), [10, 30, 50, 70, 100]);
+  assert.deepEqual(plain(L.percentSplits(0, 100)), [0, 20, 40, 60, 80, 100]);
 });

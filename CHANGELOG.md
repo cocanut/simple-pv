@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.3
+
+Card:
+
+- No grid lines; only the axis ticks and thin grey lines at midnight
+- Battery as a fan of areas without lines: measured opaque, cautious 90 %,
+  medium 50 %, optimistic 10 % opaque, each down to the next lower curve
+- Automatic battery minimum: 0 %, or the top of the emergency reserve while
+  it is hidden, back to 0 % when a curve goes below it
+- The legend always lists battery, PV and reserve; what is off is greyed
+  out and can be shown with a tap (for the view only)
+- New card defaults: PV off, reserve off and yellow, battery minimum empty
+- "Restore defaults" button at the bottom of the card editor
+
+After the update: to get the automatic minimum on an existing card, clear
+*Y-axis minimum* or press *Restore defaults*.
+
 ## 0.8.2
 
 Card:
