@@ -122,7 +122,7 @@ curves are scenarios calculated from them, so there the certainty is only
 approximate. The legend shows "Battery (%)" and "Photovoltaics (kW)"; the
 tooltip names each curve, for example "Battery, cautious". The legend always
 lists battery, PV and the emergency reserve (if the integration has one);
-what is not drawn is greyed out. Click or tap an entry to hide or show its
+what is not drawn is shown in grey (text and symbol). Click or tap an entry to hide or show its
 curves, like the section switch in the settings. This applies to the
 current view only: the card settings stay unchanged, and reloading the page
 shows the card as configured.
@@ -131,13 +131,13 @@ shows the card as configured.
 type: custom:simple-pv-forecast-card
 title: Strom Prognose  # empty or missing: no title, like other HA cards
 history_days: 1     # days back ("Tage Rückschau"), 0 or more; 0: no look back
-days: 3             # days ahead ("Tage Vorschau"), 0 or more (never more
+days: 2             # days ahead ("Tage Vorschau"), 0 or more (never more
                     # than the forecast)
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
 show_p10: true      # forecast cautious (90% certainty), area 90 % opaque
 show_p50: true      # forecast medium (50% certainty), area 50 % opaque
-show_p90: false     # forecast optimistic (10% certainty), area 10 % opaque
+show_p90: true      # forecast optimistic (10% certainty), area 10 % opaque
 soc_basis: usable   # real: state of charge of the inverter; usable: the
                     # sensor "Usable state of charge" (curves and area converted)
 show_reserve: false # emergency reserve: area between discharge limit and
@@ -155,7 +155,7 @@ pv_y_min: 0         # kW; empty: automatic
 pv_y_max: 10        # kW; empty: automatic
 ```
 
-All options are optional. The values above are the defaults (since 0.8.3).
+All options are optional. The values above are the defaults (since 0.8.4).
 A new card gets the title, a maximum of 100 % and 0 kW to the integration's
 "Max. PV power" filled in. **Restore defaults** at the bottom of the card
 editor sets all of this again; title, entity and the Layout tab stay. Clear
@@ -188,8 +188,8 @@ a minimum is not below its maximum, the editor warns and the card scales
 that axis automatically. By default the card takes the height it needs
 (Layout tab: rows "auto"). Choose a number of rows in the card's Layout tab
 (sections view) and the chart fills the card. All curves are drawn smooth;
-the measured look back is averaged over 30 minutes for that. The PV curves
-lie behind the battery curves, and the now line is labelled "Now". The older
+the measured look back is averaged over 30 minutes for that. The PV lines
+lie in front of the battery areas, and the now line is labelled "Now". The older
 option `hours` still works; `days` wins if both are set.
 
 Hover (or tap) for a tooltip with all values at that time. Drag across the

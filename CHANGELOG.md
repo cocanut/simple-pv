@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.4
+
+Card:
+
+- PV lines in front of the battery areas again
+- Legend: a hidden entry is grey (text and symbol), no longer struck through
+- New card defaults: two days ahead, all three battery forecasts on
+- Day lines stay solid next to a dashed PV line
+
 ## 0.8.3
 
 Card:

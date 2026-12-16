@@ -54,8 +54,8 @@ test("Days: three days show exactly now to now + 72 h", () => {
   assert.equal(shown.length, 3 * 48 + 1);
 });
 
-test("Days: default is three days (since 0.6.2), the old hours option still works", () => {
-  assert.equal(L.hoursAhead({}), 72);
+test("Days: default is two days (since 0.8.4), the old hours option still works", () => {
+  assert.equal(L.hoursAhead({}), 48);
   assert.equal(L.hoursAhead({ hours: 30 }), 30);
   assert.equal(L.hoursAhead({ hours: 30, days: 4 }), 96);
   // since 0.8.0: 0 is allowed, the editor accepts up to 30 days
@@ -255,19 +255,19 @@ test("0.6 axis: the left axis has the battery colour", () => {
 test("0.6.2 defaults of a new card", () => {
   // (PV and reserve off by default since 0.8.3)
   const s = lines(plain(L.chartSeries(visible({}), { show_pv: true, show_reserve: true }, SOLCAST_AVAIL(), { battery: "#039be5", pv: "#ffa600" }, LIMITS)));
-  // battery green, P10 and P50 on the usable state of charge; PV orange, P50
-  assert.deepEqual(keys(s), ["p10", "p50", "pv_p50"]);
+  // battery green, all forecasts (P90 since 0.8.4) on the usable state of charge; PV orange, P50
+  assert.deepEqual(keys(s), ["p10", "p50", "p90", "pv_p50"]);
   assert.equal(s.usable, true);
   for (const x of s.series) assert.equal(x.color, x.section === "pv" ? "#ff9800" : "#4caf50");
   // reserve area (yellow since 0.8.3), only when discharge limit < emergency discharge limit
   assert.deepEqual(s.reserve, { range: [0, 10], color: "#ffeb3b" });
   const equal = plain(L.chartSeries(visible({}), { show_reserve: true }, SOLCAST_AVAIL(), {}, { empty: 19, reserve: 19 }));
   assert.equal(equal.reserve, null);
-  assert.equal(L.hoursAhead({}), 72);
+  assert.equal(L.hoursAhead({}), 48);
   const d = L.DEFAULTS;
   assert.deepEqual(
     [d.battery_color, d.soc_basis, d.show_p10, d.show_p50, d.show_p90, d.show_reserve, d.reserve_color],
-    ["green", "usable", true, true, false, false, "yellow"],
+    ["green", "usable", true, true, true, false, "yellow"], // optimistic on since 0.8.4
   );
   assert.deepEqual([d.show_pv, d.pv_color, d.show_pv_p10, d.show_pv_p50, d.show_pv_p90], [false, "orange", false, true, false]);
   // without a discharge limit from the integration, "usable" draws the real values
@@ -359,7 +359,7 @@ test("0.7.1 new card: title and axis limits filled in, PV maximum = max. PV powe
     entity: "sensor.f",
     title: "Strom Prognose",
     history_days: 1,
-    days: 3,
+    days: 2,
     y_max: 100,
     pv_y_min: 0,
     pv_y_max: 8.5,
@@ -572,7 +572,7 @@ test("0.8.1 areas: usable basis, reserve 0-10 %: battery areas end at 10 %, neve
   for (const config of [{ show_reserve: true }, {}]) {
     const s = plain(L.chartSeries(low, { soc_basis: "usable", ...config }, L.availability(low), {}, LIMITS, history, NOW));
     const areas = s.series.map((x, i) => [x, s.data[i + 1]]).filter(([x]) => x.fillOnly);
-    assert.deepEqual(areas.map(([x]) => x.key), ["h_soc", "p10", "p50"]);
+    assert.deepEqual(areas.map(([x]) => x.key), ["h_soc", "p10", "p50", "p90"]);
     for (const [x, column] of areas) {
       assert.equal(x.floor, 10);
       assert.ok(column.every((v) => v === null || v >= 10));
@@ -583,12 +583,12 @@ test("0.8.1 areas: usable basis, reserve 0-10 %: battery areas end at 10 %, neve
 
 // Version 0.8.2 (agreed 12 Dec 2026)
 
-test("0.8.2 order: PV is drawn behind the battery areas and curves", () => {
+test("0.8.2 order, changed for 0.8.4: PV is drawn in front of the battery areas", () => {
   const history = L.historyPoints(L.historySamples(SOC_HISTORY), [], {}, NOW);
   const s = plain(L.chartSeries(visible({}), { show_pv: true, show_pv_p10: true }, SOLCAST_AVAIL(), {}, LIMITS, history, NOW));
   const order = s.series.map((x) => `${x.section}${x.fillOnly ? " area" : ""}`);
   // (one area per battery curve since 0.8.3)
-  assert.deepEqual(order, ["pv", "pv", "battery area", "battery area", "battery area", "battery", "battery", "battery"]);
+  assert.deepEqual(order, ["battery area", "battery area", "battery area", "battery area", "battery", "battery", "battery", "battery", "pv", "pv"]);
 });
 
 test("0.8.2 now line: labelled 'Jetzt' (en: 'Now')", () => {
@@ -663,9 +663,9 @@ test("0.8.3 axis minimum: top of the reserve while it is hidden, 0 % once a curv
   assert.equal(L.autoMinimum({ show_reserve: false }, [0, 10], 9), 0);
 });
 
-test("0.8.3 defaults of a new card: PV off, reserve off and yellow, cautious and medium on, minimum empty", () => {
+test("0.8.3 defaults of a new card: PV off, reserve off and yellow, all battery forecasts on (0.8.4), minimum empty", () => {
   const d = L.DEFAULTS;
-  assert.deepEqual([d.show_pv, d.show_reserve, d.reserve_color, d.show_p10, d.show_p50, d.show_p90], [false, false, "yellow", true, true, false]);
+  assert.deepEqual([d.show_pv, d.show_reserve, d.reserve_color, d.show_p10, d.show_p50, d.show_p90], [false, false, "yellow", true, true, true]);
   assert.equal(L.NEW_CARD_AXES.y_min, undefined);
   assert.equal(L.NEW_CARD_AXES.y_max, 100);
 });
@@ -679,7 +679,7 @@ test("0.8.3 'Standard wiederherstellen': settings of a new card, title, entity a
   const r = plain(L.restoredConfig(old, 8.5));
   assert.deepEqual(r, {
     type: "custom:simple-pv-forecast-card", entity: "sensor.f", title: "Mein Akku", grid_options: { rows: 8 },
-    visibility: [{ condition: "screen" }], history_days: 1, days: 3, ...plain(L.DEFAULTS), y_max: 100, pv_y_min: 0, pv_y_max: 8.5,
+    visibility: [{ condition: "screen" }], history_days: 1, days: 2, ...plain(L.DEFAULTS), y_max: 100, pv_y_min: 0, pv_y_max: 8.5,
   });
   assert.equal("y_min" in r, false);
   assert.equal(L.restoredConfig({}, NaN).pv_y_max, 10);
@@ -725,4 +725,20 @@ test("0.8.3 fan: battery as areas only, each down to the next lower curve, with 
 test("0.8.3 axis labels: from the reserve top 10 % no crowded 90 % and 100 %", () => {
   assert.deepEqual(plain(L.percentSplits(10, 100)), [10, 30, 50, 70, 100]);
   assert.deepEqual(plain(L.percentSplits(0, 100)), [0, 20, 40, 60, 80, 100]);
+});
+
+// Version 0.8.4 (agreed 16 Dec 2026)
+
+test("0.8.4 defaults: two days ahead, the full battery fan", () => {
+  assert.equal(L.hoursAhead({}), 48);
+  const s = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, LIMITS));
+  assert.deepEqual(s.series.filter((x) => x.fillOnly).map((x) => x.key), ["p10", "p50", "p90"]);
+  assert.equal(L.restoredConfig({}, 5).days, 2);
+});
+
+test("0.8.4 legend: a hidden entry is greyed (text and symbol), not struck through", () => {
+  const src = readFileSync(SOURCE, "utf8");
+  const off = src.split("\n").filter((l) => l.includes(".legend button.off"));
+  assert.ok(off.length >= 3);
+  assert.ok(off.every((l) => !l.includes("line-through") && l.includes("--disabled-text-color")));
 });

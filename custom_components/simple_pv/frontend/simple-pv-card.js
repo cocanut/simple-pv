@@ -97,7 +97,7 @@ const TEXT = {
   },
 };
 
-const DEFAULT_DAYS = 3;
+const DEFAULT_DAYS = 2; // since 0.8.4 (agreed 16 Dec 2026)
 const DEFAULT_HISTORY_DAYS = 1;
 // Highest value the editor accepts (the forecast or the recorder may end earlier)
 const MAX_DAYS = 30;
@@ -117,7 +117,7 @@ const DEFAULTS = {
   battery_color: "green",
   show_p10: true,
   show_p50: true,
-  show_p90: false,
+  show_p90: true,
   soc_basis: "usable",
   show_reserve: false,
   reserve_color: "yellow",
@@ -558,9 +558,10 @@ function chartSeries(points, config, avail, colors = {}, limits = {}, history = 
       lines.push(entry);
     }
   }
-  // PV lies behind the battery, so low battery curves stay readable (agreed 12 Dec 2026)
+  // PV lines in front of the battery areas (agreed 16 Dec 2026; behind them
+  // from 0.8.2, while the battery still had lines)
   const pvLines = lines.filter((x) => x.section === "pv");
-  const series = [...pvLines, ...areas, ...lines.filter((x) => x.section !== "pv")];
+  const series = [...areas, ...lines.filter((x) => x.section !== "pv"), ...pvLines];
   const all = [...history, ...points.filter((p) => !history.length || p.ts > history[history.length - 1].ts)];
   const value = (p, x) => {
     let v = p[x.key];
@@ -730,7 +731,10 @@ class SimplePvForecastCard extends HTMLElement {
         .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 4px 16px 0; color: var(--secondary-text-color); font-size: 12px; }
         .legend button { all: unset; cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
         .legend button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
-        .legend button.off { text-decoration: line-through; opacity: 0.45; }
+        /* hidden: text and symbol grey, not struck through (agreed 16 Dec 2026) */
+        .legend button.off { color: var(--disabled-text-color, #bdbdbd); }
+        .legend button.off::before { border-top-color: var(--disabled-text-color, #bdbdbd); }
+        .legend button.off.area::before { background: var(--disabled-text-color, #bdbdbd); }
         .legend button::before { content: ""; display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: var(--w, 2px) var(--s, solid) var(--c); }
         .legend .area::before { height: 8px; border: none; background: var(--c); opacity: 0.25; }
         .tooltip { position: absolute; z-index: 2; pointer-events: none; display: none; padding: 6px 8px; border-radius: 6px;
@@ -1030,6 +1034,8 @@ class SimplePvForecastCard extends HTMLElement {
     // days: thin grey lines (agreed 16 Dec 2026)
     ctx.strokeStyle = c.text;
     ctx.globalAlpha = 0.35;
+    // solid, also after a dashed PV line
+    ctx.setLineDash([]);
     const min = u.scales.x.min * 1000;
     const midnight = new Date(min);
     midnight.setHours(24, 0, 0, 0);
