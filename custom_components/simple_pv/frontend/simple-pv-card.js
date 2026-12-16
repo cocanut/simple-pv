@@ -381,6 +381,19 @@ function smoothSteps(steps, radius = SMOOTH_RADIUS) {
 // the sensors: they are added to the history (which is fetched only every
 // five minutes) and give the point at now, where the forecast starts too
 // (agreed 16 Dec 2026).
+// New data for an existing chart. Without zoom the time axis follows the
+// data, e.g. when the history arrives after the first draw. setData draws
+// itself; an extra redraw() right after it kept the old time range.
+function refreshChart(u, data, zoomed) {
+  if (zoomed) {
+    u.setData(data, false);
+    return;
+  }
+  u.setData(data, true);
+  const xs = data[0];
+  if (xs.length) u.setScale("x", { min: xs[0], max: xs[xs.length - 1] });
+}
+
 function historyPoints(soc, pv, config, now = Date.now(), live = {}) {
   const back = hoursBack(config) * 3600e3;
   if (!back) return [];
@@ -900,9 +913,7 @@ class SimplePvForecastCard extends HTMLElement {
 
     const shape = JSON.stringify([spec.series, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
     if (this._chart && shape === this._shape) {
-      // Same series: keep the zoom while the user looks at a part
-      this._chart.setData(spec.data, !this._zoomed);
-      this._chart.redraw();
+      refreshChart(this._chart, spec.data, this._zoomed);
       return;
     }
     this._destroyChart();
@@ -1285,6 +1296,7 @@ SimplePvForecastCardEditor.prototype._restoreDefaults = function () {
 };
 
 SimplePvForecastCard.logic = {
+  refreshChart,
   DEFAULTS,
   normalizeConfig,
   validateConfig,
