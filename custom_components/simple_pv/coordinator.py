@@ -96,8 +96,9 @@ class Problem(StrEnum):
 class CurvePoint:
     """Forecast at one time; None = not available.
 
-    ``p10``/``p50``/``p90``: state of charge in percent per curve.
-    ``pv_p10``/``pv_p50``/``pv_p90``: PV forecast in kW for the 30-minute slot.
+    ``p10``/``p50``/``p90``: state of charge in percent per curve at ``time``.
+    ``pv_p10``/``pv_p50``/``pv_p90``: PV forecast in kW, the mean of the
+    30-minute slot that runs from ``time`` on.
     """
 
     time: datetime
@@ -441,14 +442,22 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             )
             for q in wanted
         }
-        first = sims[wanted[0]]
         cap = battery.capacity_kwh
-        points = [CurvePoint(time=s.start) for s in first]
-        for q, sim in sims.items():
-            for point, sim_slot in zip(points, sim, strict=True):
-                setattr(point, q.value, round(sim_slot.soc_kwh / cap * 100, 1))
         future = [s for s in slots if s.start + SLOT > now]
-        for point, slot in zip(points, future, strict=True):
+        if not future:
+            return []
+        # Each point holds the state of charge AT its time (agreed 16 Dec
+        # 2026): now the current one, then the end of every slot. Before,
+        # the end of a slot was shown at its start, 30 minutes too early.
+        points = [CurvePoint(time=now)]
+        points += [CurvePoint(time=slot.start + SLOT) for slot in future]
+        for q in wanted:
+            setattr(points[0], q.value, round(soc, 1))
+            for point, sim_slot in zip(points[1:], sims[q], strict=True):
+                setattr(point, q.value, round(sim_slot.soc_kwh / cap * 100, 1))
+        # PV: the mean of the slot from this point on; the last point keeps
+        # the last slot's value, so every point has one
+        for point, slot in zip(points, [*future, future[-1]], strict=True):
             point.pv_p50 = round(slot.p50, 3)
             if has_quantiles:
                 point.pv_p10 = round(slot.pv(Quantile.P10), 3)
