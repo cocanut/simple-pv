@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.7
+
+Card:
+
+- *Rückschau* and *Vorschau* (look back, look ahead) are duration fields
+  with days and hours, like the delay in automations. Defaults: 0 days
+  12 hours back, 2 days 0 hours ahead
+- Older cards keep their days; the editor shows them as durations and saves
+  the new fields
+
 ## 0.8.6
 
 Card fixes:
