@@ -843,3 +843,55 @@ test("0.8.7 older cards: the editor shows their days as durations and saves dura
   assert.equal("history_days" in saved || "days" in saved || "hours" in saved, false);
   assert.deepEqual(plain(L.toDuration(12)), { days: 0, hours: 12, minutes: 0 });
 });
+
+// Version 0.8.8: full look back after a reload (agreed 16 Dec 2026)
+
+// Like uPlot: setData(data, true) only queues the new time range, a redraw()
+// before that commits keeps the old one; setScale applies at once.
+function fakeChart(min, max) {
+  return {
+    scales: { x: { min, max } },
+    calls: [],
+    setData(data, reset) {
+      this.calls.push("setData");
+      this.data = data;
+      this.pending = reset ? { min: data[0][0], max: data[0].at(-1) } : undefined;
+    },
+    redraw() {
+      this.calls.push("redraw");
+      this.pending = undefined;
+    },
+    setScale(key, range) {
+      this.calls.push("setScale");
+      this.scales[key] = { ...range };
+    },
+    commit() {
+      if (this.pending) this.scales.x = this.pending;
+      this.pending = undefined;
+    },
+  };
+}
+const HOUR_S = 3600;
+const range5 = (from, to) => [Array.from({ length: (to - from) / 300 + 1 }, (_, i) => from + i * 300)];
+
+test("0.8.8 history arriving after the first draw shows the whole look back", () => {
+  const u = fakeChart(-1 * HOUR_S, 48 * HOUR_S); // first draw: only the live sample, 1 h back
+  L.refreshChart(u, range5(-12 * HOUR_S, 48 * HOUR_S), false);
+  u.commit();
+  assert.deepEqual(plain(u.scales.x), { min: -12 * HOUR_S, max: 48 * HOUR_S });
+  assert.ok(!u.calls.includes("redraw"));
+});
+
+test("0.8.8 without zoom the time range follows the data on every update", () => {
+  const u = fakeChart(-12 * HOUR_S, 48 * HOUR_S);
+  L.refreshChart(u, range5(-12 * HOUR_S + 300, 48 * HOUR_S + 300), false);
+  u.commit();
+  assert.deepEqual(plain(u.scales.x), { min: -12 * HOUR_S + 300, max: 48 * HOUR_S + 300 });
+});
+
+test("0.8.8 a zoom stays while new data arrives", () => {
+  const u = fakeChart(0, 6 * HOUR_S);
+  L.refreshChart(u, range5(-12 * HOUR_S, 48 * HOUR_S), true);
+  u.commit();
+  assert.deepEqual(plain(u.scales.x), { min: 0, max: 6 * HOUR_S });
+});

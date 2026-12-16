@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.8
+
+Card:
+
+- After a reload the chart sometimes showed only the last hour instead of
+  the whole look back, until it was drawn again (e.g. by a legend tap). The
+  history arrives after the first draw; the time axis now follows the new
+  data unless you zoomed in
+
 ## 0.8.7
 
 Card:
