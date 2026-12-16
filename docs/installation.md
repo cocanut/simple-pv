@@ -130,9 +130,12 @@ shows the card as configured.
 ```yaml
 type: custom:simple-pv-forecast-card
 title: Strom Prognose  # empty or missing: no title, like other HA cards
-history_days: 1     # days back ("Tage Rückschau"), 0 or more; 0: no look back
-days: 2             # days ahead ("Tage Vorschau"), 0 or more (never more
-                    # than the forecast)
+history:           # look back ("Rückschau"), days and hours; 0: no look back
+  days: 0
+  hours: 12
+forecast:           # look ahead ("Vorschau"), days and hours (never more
+  days: 2           # than the forecast); at most 30 days each
+  hours: 0
 show_battery: true  # battery section: state of charge in %
 battery_color: green  # HA colour name or any CSS colour
 show_p10: true      # forecast cautious (90% certainty), area 90 % opaque
@@ -169,12 +172,13 @@ from 0 kW with a little room above the highest value shown. With
 state of charge.
 
 **Look back and now:** a red dashed vertical line marks now. Left of it
-the card shows the measured values of the last *days back*: the state of
+the card shows the measured values of the *look back*: the state of
 charge sensor and, if set, the PV power sensor, as solid lines in the
 colour of their section (in the tooltip: "Battery, measured"). They come
 from Home Assistant's history, so they reach back at most as far as the
-recorder keeps data (10 days by default). Days back and days ahead cannot
-both be 0.
+recorder keeps data (10 days by default). Look back and look ahead cannot
+both be 0. The older options `history_days` and `days` still work; the
+editor turns them into the two duration fields when you save.
 
 The battery is drawn as areas without lines, a fan: the measured state of
 charge opaque, the cautious forecast 90 %, medium 50 % and optimistic 10 %

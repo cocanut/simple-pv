@@ -100,8 +100,8 @@ const keys = (s) => s.series.map((x) => x.key);
 
 test("Test 1: editor order title, days, battery, photovoltaics; no entity picker", () => {
   const schema = L.editorSchema(SOLCAST_AVAIL());
-  // since 0.8.0 days back comes before days ahead
-  assert.deepEqual(fields(schema), ["title", "history_days", "days", "battery_section", "pv_section"]);
+  // since 0.8.0 look back comes before look ahead (durations since 0.8.7)
+  assert.deepEqual(fields(schema), ["title", "history", "forecast", "battery_section", "pv_section"]);
   assert.deepEqual(fields(section(schema, "battery_section").schema), [
     "show_battery", "battery_color", "soc_basis", "show_p10", "show_p50", "show_p90", "show_reserve", "reserve_color",
     "y_min", "y_max",
@@ -110,8 +110,7 @@ test("Test 1: editor order title, days, battery, photovoltaics; no entity picker
     "show_pv", "pv_color", "show_pv_p10", "show_pv_p50", "show_pv_p90", "pv_y_min", "pv_y_max",
   ]);
   assert.ok(section(schema, "battery_section").flatten);
-  const days = section(schema, "days");
-  assert.deepEqual([days.selector.number.min, days.selector.number.mode], [0, "box"]);
+  assert.ok(section(schema, "forecast").selector.duration);
 });
 
 test("Test 1: a new card is titled 'Strom Prognose' in German (changed for 0.6.0)", () => {
@@ -358,8 +357,8 @@ test("0.7.1 new card: title and axis limits filled in, PV maximum = max. PV powe
   assert.deepEqual(plain(Card.getStubConfig(hass)), {
     entity: "sensor.f",
     title: "Strom Prognose",
-    history_days: 1,
-    days: 2,
+    history: { days: 0, hours: 12, minutes: 0 },
+    forecast: { days: 2, hours: 0, minutes: 0 },
     y_max: 100,
     pv_y_min: 0,
     pv_y_max: 8.5,
@@ -426,16 +425,8 @@ const SOC_HISTORY = [
   { s: "60", lu: (NOW - 5 * H) / 1000 },
 ];
 
-test("0.8.0 editor: 'Tage Rückschau' (default 1) before 'Tage Vorschau' (default 3), numbers from 0", () => {
-  const de = L.TEXT.de;
-  assert.equal(de.history_days, "Tage Rückschau");
-  assert.equal(de.days, "Tage Vorschau");
-  const schema = L.editorSchema(SOLCAST_AVAIL());
-  for (const name of ["history_days", "days"]) {
-    const field = section(schema, name).selector.number;
-    assert.deepEqual([field.min, field.mode], [0, "box"]);
-  }
-  assert.equal(L.hoursBack({}), 24);
+test("0.8.0 days back and ahead: the older day fields still work (editor fields since 0.8.7: durations)", () => {
+  assert.equal(L.hoursBack({ history_days: 1 }), 24);
   assert.equal(L.hoursBack({ history_days: 0 }), 0);
   assert.equal(L.hoursBack({ history_days: 2 }), 48);
   assert.equal(L.validateConfig({ days: 0, history_days: 0 }), "daysError");
@@ -460,7 +451,7 @@ test("0.8.0 history: state changes in 5-minute steps, the last value holds, inva
 
 test("0.8.0 look back: measured battery and PV before now, forecast from now on", () => {
   const pv = L.historySamples([{ s: "2000", lu: (NOW - 2 * H) / 1000 }], L.kwFactor("W"));
-  const history = L.historyPoints(L.historySamples(SOC_HISTORY), pv, {}, NOW);
+  const history = L.historyPoints(L.historySamples(SOC_HISTORY), pv, { history_days: 1 }, NOW);
   assert.equal(history[0].ts, NOW - 24 * H);
   // before now, and since 0.8.6 one point at now itself, where the forecast starts
   assert.ok(history.slice(0, -1).every((p) => p.ts < NOW));
@@ -682,7 +673,7 @@ test("0.8.3 'Standard wiederherstellen': settings of a new card, title, entity a
   const r = plain(L.restoredConfig(old, 8.5));
   assert.deepEqual(r, {
     type: "custom:simple-pv-forecast-card", entity: "sensor.f", title: "Mein Akku", grid_options: { rows: 8 },
-    visibility: [{ condition: "screen" }], history_days: 1, days: 2, ...plain(L.DEFAULTS), y_max: 100, pv_y_min: 0, pv_y_max: 8.5,
+    visibility: [{ condition: "screen" }], history: { days: 0, hours: 12, minutes: 0 }, forecast: { days: 2, hours: 0, minutes: 0 }, ...plain(L.DEFAULTS), y_max: 100, pv_y_min: 0, pv_y_max: 8.5,
   });
   assert.equal("y_min" in r, false);
   assert.equal(L.restoredConfig({}, NaN).pv_y_max, 10);
@@ -736,7 +727,7 @@ test("0.8.4 defaults: two days ahead, the full battery fan", () => {
   assert.equal(L.hoursAhead({}), 48);
   const s = plain(L.chartSeries(visible({}), {}, SOLCAST_AVAIL(), {}, LIMITS));
   assert.deepEqual(s.series.filter((x) => x.fillOnly).map((x) => x.key), ["p10", "p50", "p90"]);
-  assert.equal(L.restoredConfig({}, 5).days, 2);
+  assert.equal(L.hoursAhead(L.restoredConfig({}, 5)), 48);
 });
 
 test("0.8.4 legend: a hidden entry is greyed (text and symbol), not struck through", () => {
@@ -811,4 +802,44 @@ test("0.8.6 now: live states, PV in kW; unavailable states are left out", () => 
   const points = L.anchoredForecast(visible({}).map((p) => ({ ...p, ts: p.ts - 30e3 })), NOW, {});
   assert.equal(points[0].ts, NOW);
   assert.equal(points[0].p50, 50);
+});
+
+// Version 0.8.7: look back and ahead in days and hours (agreed 16 Dec 2026)
+
+test("0.8.7 editor: 'Rückschau' and 'Vorschau' as HA duration fields with days", () => {
+  const de = L.TEXT.de;
+  assert.deepEqual([de.history, de.forecast], ["Rückschau", "Vorschau"]);
+  const schema = L.editorSchema(SOLCAST_AVAIL());
+  for (const name of ["history", "forecast"]) assert.deepEqual(plain(section(schema, name).selector), { duration: { enable_day: true } });
+});
+
+test("0.8.7 defaults: 0 days 12 hours back, 2 days 0 hours ahead", () => {
+  assert.equal(L.hoursBack({}), 12);
+  assert.equal(L.hoursAhead({}), 48);
+  assert.deepEqual(plain(L.DEFAULT_HISTORY), { days: 0, hours: 12, minutes: 0 });
+  assert.deepEqual(plain(L.DEFAULT_FORECAST), { days: 2, hours: 0, minutes: 0 });
+  const restored = plain(L.restoredConfig({ history_days: 3, days: 5 }, 5));
+  assert.deepEqual([restored.history, restored.forecast], [plain(L.DEFAULT_HISTORY), plain(L.DEFAULT_FORECAST)]);
+  assert.equal("history_days" in restored || "days" in restored, false);
+});
+
+test("0.8.7 durations: days, hours and minutes count; at most 30 days; both 0 is an error", () => {
+  assert.equal(L.hoursBack({ history: { days: 1, hours: 6 } }), 30);
+  assert.equal(L.hoursAhead({ forecast: { days: 0, hours: 5, minutes: 30 } }), 5.5);
+  assert.equal(L.hoursAhead({ forecast: { days: 40 } }), 30 * 24);
+  // the duration wins over the older fields
+  assert.equal(L.hoursAhead({ forecast: { hours: 6 }, days: 3 }), 6);
+  assert.equal(L.validateConfig({ history: { hours: 0 }, forecast: { days: 0 } }), "daysError");
+  assert.equal(L.visiblePoints(SOLCAST, { forecast: { hours: 6 } }, NOW).at(-1).ts, NOW + 6 * H);
+  const back = L.historyPoints(L.historySamples(SOC_HISTORY), [], { history: { hours: 12 } }, NOW);
+  assert.equal(back[0].ts, NOW - 12 * H);
+});
+
+test("0.8.7 older cards: the editor shows their days as durations and saves durations only", () => {
+  const data = plain(L.editorData({ history_days: 1, days: 3 }));
+  assert.deepEqual([data.history, data.forecast], [{ days: 1, hours: 0, minutes: 0 }, { days: 3, hours: 0, minutes: 0 }]);
+  assert.deepEqual(plain(L.editorData({ hours: 30 })).forecast, { days: 1, hours: 6, minutes: 0 });
+  const saved = plain(L.withDurations({ ...data, hours: 30 }));
+  assert.equal("history_days" in saved || "days" in saved || "hours" in saved, false);
+  assert.deepEqual(plain(L.toDuration(12)), { days: 0, hours: 12, minutes: 0 });
 });

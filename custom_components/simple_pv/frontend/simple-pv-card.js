@@ -23,7 +23,9 @@ const TEXT = {
     usableSoc: "Usable state of charge",
     days: "Days ahead",
     history_days: "Days back",
-    daysError: "Days back and days ahead are both 0: there is nothing to show.",
+    history: "Look back",
+    forecast: "Look ahead",
+    daysError: "Look back and look ahead are both 0: there is nothing to show.",
     measured: "measured",
     titleField: "Title",
     restore: "Restore defaults",
@@ -69,7 +71,9 @@ const TEXT = {
     usableSoc: "Nutzbarer Ladezustand",
     days: "Tage Vorschau",
     history_days: "Tage Rückschau",
-    daysError: "Tage Rückschau und Tage Vorschau sind beide 0: Es gibt nichts anzuzeigen.",
+    history: "Rückschau",
+    forecast: "Vorschau",
+    daysError: "Rückschau und Vorschau sind beide 0: Es gibt nichts anzuzeigen.",
     measured: "gemessen",
     titleField: "Titel",
     restore: "Standard wiederherstellen",
@@ -97,8 +101,10 @@ const TEXT = {
   },
 };
 
-const DEFAULT_DAYS = 2; // since 0.8.4 (agreed 16 Dec 2026)
-const DEFAULT_HISTORY_DAYS = 1;
+// Look back and ahead as durations in days and hours (agreed 16 Dec 2026),
+// like HA's delay field: 0 days 12 hours back, 2 days 0 hours ahead
+const DEFAULT_HISTORY = { days: 0, hours: 12, minutes: 0 };
+const DEFAULT_FORECAST = { days: 2, hours: 0, minutes: 0 };
 // Highest value the editor accepts (the forecast or the recorder may end earlier)
 const MAX_DAYS = 30;
 // Look back: measured values in 5-minute steps, fetched at most every 5 minutes
@@ -268,17 +274,53 @@ function dayCount(value) {
   return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_DAYS) : null;
 }
 
-// Hours ahead: "days" wins (0 allowed since 0.8.0), the older "hours" still works
+// A duration from HA's duration field ({ days, hours, minutes, seconds })
+// in hours, at most 30 days; null if it is no duration
+function durationHours(value) {
+  if (!value || typeof value !== "object") return null;
+  const part = (key) => {
+    const n = Number(value[key] ?? 0);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+  };
+  const hours = part("days") * 24 + part("hours") + part("minutes") / 60 + part("seconds") / 3600;
+  return Number.isFinite(hours) ? Math.min(hours, MAX_DAYS * 24) : null;
+}
+
+// Hours as a duration for the editor
+function toDuration(hours) {
+  const minutes = Math.round(hours * 60);
+  return { days: Math.floor(minutes / 1440), hours: Math.floor((minutes % 1440) / 60), minutes: minutes % 60 };
+}
+
+// Hours ahead: "forecast" (duration, since 0.8.7) wins, then "days" (0
+// allowed since 0.8.0), then the older "hours"; default 2 days
 function hoursAhead(config) {
+  const duration = durationHours(config.forecast);
+  if (duration !== null) return duration;
   const days = dayCount(config.days);
   if (days !== null) return days * 24;
   const hours = Number(config.hours);
-  return hours > 0 ? hours : DEFAULT_DAYS * 24;
+  return hours > 0 ? hours : durationHours(DEFAULT_FORECAST);
 }
 
-// Hours back (look back, since 0.8.0): default 1 day
+// Hours back: "history" (duration, since 0.8.7) wins, then "history_days"
+// (since 0.8.0); default 12 hours
 function hoursBack(config) {
-  return (dayCount(config.history_days) ?? DEFAULT_HISTORY_DAYS) * 24;
+  const duration = durationHours(config.history);
+  if (duration !== null) return duration;
+  const days = dayCount(config.history_days);
+  return days !== null ? days * 24 : durationHours(DEFAULT_HISTORY);
+}
+
+// Saved from the editor: the durations replace the older day fields
+function withDurations(config) {
+  const result = { ...config };
+  if (result.history && typeof result.history === "object") delete result.history_days;
+  if (result.forecast && typeof result.forecast === "object") {
+    delete result.days;
+    delete result.hours;
+  }
+  return result;
 }
 
 // Forecast points from now to now + the chosen time; a shorter forecast ends
@@ -398,7 +440,18 @@ function availability(points) {
   return avail;
 }
 
-// Visual editor: title, days back, days ahead, then one section each for battery and PV with
+// What the editor shows: defaults, the saved settings, the durations also
+// for cards that still have the older day fields
+function editorData(config) {
+  return {
+    ...DEFAULTS,
+    ...config,
+    history: config.history ?? toDuration(hoursBack(config)),
+    forecast: config.forecast ?? toDuration(hoursAhead(config)),
+  };
+}
+
+// Visual editor: title, look back, look ahead, then one section each for battery and PV with
 // a main switch, a colour and switches only for the curves that exist
 function editorSchema(avail, t = TEXT.en) {
   const toggle = (name) => ({ name, selector: { boolean: {} } });
@@ -415,8 +468,8 @@ function editorSchema(avail, t = TEXT.en) {
   const curves = (section) => QUANTILES.filter((q) => avail[section][q]).map((q) => toggle(SECTIONS[section].toggle(q)));
   return [
     { name: "title", selector: { text: {} } },
-    { name: "history_days", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
-    { name: "days", selector: { number: { min: 0, max: MAX_DAYS, step: 1, mode: "box" } } },
+    { name: "history", selector: { duration: { enable_day: true } } },
+    { name: "forecast", selector: { duration: { enable_day: true } } },
     {
       name: "battery_section",
       type: "expandable",
@@ -499,8 +552,8 @@ function restoredConfig(config, pvMax) {
   const kept = Object.fromEntries(KEPT_KEYS.filter((k) => k in config).map((k) => [k, config[k]]));
   return {
     ...kept,
-    history_days: DEFAULT_HISTORY_DAYS,
-    days: DEFAULT_DAYS,
+    history: { ...DEFAULT_HISTORY },
+    forecast: { ...DEFAULT_FORECAST },
     ...DEFAULTS,
     ...NEW_CARD_AXES,
     pv_y_max: pvMax > 0 ? pvMax : DEFAULT_PV_MAX,
@@ -736,8 +789,8 @@ class SimplePvForecastCard extends HTMLElement {
     return {
       entity,
       title: textFor(hass?.language).title,
-      history_days: DEFAULT_HISTORY_DAYS,
-      days: DEFAULT_DAYS,
+      history: { ...DEFAULT_HISTORY },
+      forecast: { ...DEFAULT_FORECAST },
       ...NEW_CARD_AXES,
       pv_y_max: pvMax > 0 ? pvMax : DEFAULT_PV_MAX,
     };
@@ -1194,7 +1247,7 @@ class SimplePvForecastCardEditor extends HTMLElement {
     if (!this._form) {
       this._form = document.createElement("ha-form");
       this._form.addEventListener("value-changed", (ev) => {
-        this._config = ev.detail.value;
+        this._config = withDurations(ev.detail.value);
         this.dispatchEvent(
           new CustomEvent("config-changed", { detail: { config: this._config }, bubbles: true, composed: true }),
         );
@@ -1214,7 +1267,7 @@ class SimplePvForecastCardEditor extends HTMLElement {
     const attrs = this._hass.states[entityId]?.attributes || {};
     const forecast = attrs.forecast || [];
     this._form.hass = this._hass;
-    this._form.data = { history_days: DEFAULT_HISTORY_DAYS, days: DEFAULT_DAYS, ...DEFAULTS, ...this._config };
+    this._form.data = editorData(this._config);
     this._form.schema = editorSchema(availability(forecast), t);
     this._form.computeLabel = (field) =>
       ({ title: t.titleField })[field.name] ?? t[field.name] ?? field.title ?? field.name;
@@ -1240,6 +1293,12 @@ SimplePvForecastCard.logic = {
   NEW_CARD_AXES,
   hoursAhead,
   hoursBack,
+  durationHours,
+  toDuration,
+  withDurations,
+  editorData,
+  DEFAULT_HISTORY,
+  DEFAULT_FORECAST,
   historySamples,
   resample,
   smoothSteps,
