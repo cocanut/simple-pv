@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.5
+
+Fix:
+
+- State of charge forecast: each point now holds the state of charge at its
+  time. Before, the end of a 30-minute slot was shown at its start, so the
+  curve ran up to 30 minutes ahead (at 11:55 the 12:00 point already showed
+  the state of charge of 12:30). The curve now starts at the current state of
+  charge.
+
 ## 0.8.4
 
 Card:

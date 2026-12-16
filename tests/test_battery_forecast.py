@@ -100,8 +100,9 @@ async def test_curve_and_tomorrow(hass: HomeAssistant) -> None:
     assert forecast is not None
     assert forecast.attributes["quantiles_available"] is True
     curve = forecast.attributes["forecast"]
-    # gapless from 10:00 today to midnight after tomorrow: 28 + 48 slots
-    assert len(curve) == 76
+    # now, then the end of every slot from 10:00 today to midnight after
+    # tomorrow (28 + 48 slots)
+    assert len(curve) == 77
     # Agreed 10 Dec 2026: with quantiles all three curves and the PV forecast
     keys = {"time", "p10", "p50", "p90", "pv_p10", "pv_p50", "pv_p90"}
     assert all(set(p) == keys for p in curve)
@@ -400,3 +401,35 @@ async def test_same_solcast_sensor_for_p10_p50_p90_keeps_the_quantiles(
     assert state is not None
     first = state.attributes["forecast"][0]
     assert (first["pv_p10"], first["pv_p50"], first["pv_p90"]) == (2, 3, 4)
+
+
+async def test_curve_point_holds_the_state_of_charge_at_its_time(
+    hass: HomeAssistant, setup: None, freezer: FrozenDateTimeFactory
+) -> None:
+    """Bug 16 Dec 2026: at 11:55 the 12:00 point showed +10 %.
+
+    The end of a slot was shown at its start. Now the first point is the
+    current state of charge at now, each further point the state of charge
+    at the end of its slot; PV stays the mean of the slot from the point on.
+    """
+    freezer.tick(timedelta(minutes=55))  # 10:55 local
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    forecast = hass.states.get("sensor.simplepv_forecast_state_of_charge_forecast")
+    assert forecast is not None
+    curve = forecast.attributes["forecast"]
+    now = dt_util.utcnow()
+    first, second, third = curve[0], curve[1], curve[2]
+    assert dt_util.parse_datetime(first["time"]) == now
+    assert first["p10"] == first["p50"] == first["p90"] == 50.0
+    # 11:00, five minutes later: P50 3 kW - 0.5 kW load = 2.5 kW
+    # x 5/60 h x 0.95 = 0.198 kWh = +2.0 % of 10 kWh
+    assert (
+        dt_util.as_local(dt_util.parse_datetime(second["time"])).strftime("%H:%M")
+        == "11:00"
+    )
+    assert second["p50"] == pytest.approx(52.0, abs=0.1)
+    # 11:30, a whole slot later: + 2.5 x 0.5 x 0.95 = 1.1875 kWh = +11.9 %
+    assert third["p50"] == pytest.approx(63.9, abs=0.15)
+    # PV of the slot from the point on
+    assert (first["pv_p50"], second["pv_p50"]) == (3, 3)
