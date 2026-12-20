@@ -28,6 +28,7 @@ from .const import (
     CONF_LOAD_PRIORITY,
     CONF_LOAD_RATED,
     CONF_LOAD_THRESHOLD,
+    CONF_WIFI_PRESENCE,
     DOMAIN,
     ENTRY_SETTINGS,
     Group,
@@ -179,6 +180,15 @@ NUMBERS: tuple[SettingDescription, ...] = (
         native_unit_of_measurement=UnitOfPower.KILO_WATT,
     ),
     SettingDescription(
+        key=Setting.ARCHIVE_YEARS,
+        setting=Setting.ARCHIVE_YEARS,
+        group=Group.LEARNING,
+        native_min_value=1,
+        native_max_value=20,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTime.YEARS,
+    ),
+    SettingDescription(
         key=Setting.EMPTY_SOC,
         setting=Setting.EMPTY_SOC,
         group=Group.BATTERY,
@@ -257,6 +267,10 @@ async def async_setup_entry(
     """Add the setting numbers."""
     coordinator = entry.runtime_data
     async_add_entities(SettingNumber(coordinator, d) for d in NUMBERS)
+    if coordinator.config.get(CONF_WIFI_PRESENCE):
+        async_add_entities(
+            [GuestsNumber(coordinator, "guests_confirmed", Group.LEARNING)]
+        )
     for sid, subentry in load_subentries(entry).items():
         async_add_entities(
             (LoadNumber(coordinator, subentry, d) for d in LOAD_NUMBERS),
@@ -340,3 +354,33 @@ class LoadNumber(LoadEntity, NumberEntity):
         key = self.entity_description.key
         stored = int(value) if key == CONF_LOAD_PRIORITY else value
         await self.async_set_conf(key, stored)
+
+
+class GuestsNumber(SimplePvEntity, NumberEntity):
+    """Number of guests: shows the one in use, setting it confirms it.
+
+    Without a confirmation it shows the estimate from the Wi-Fi devices. A
+    confirmed number holds until it is changed or no guest device has been
+    home for 12 hours (agreed 20 Dec 2026).
+    """
+
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = 30
+    _attr_native_step = 1
+
+    @property
+    def native_value(self) -> float:
+        """Return the number of guests in use."""
+        return float(self.coordinator.learning.book.guests)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        """Return whether the user confirmed it and the estimate."""
+        book = self.coordinator.learning.book
+        return {"confirmed": book.confirmed is not None, "estimated": book.estimated}
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Confirm the real number of guests."""
+        await self.coordinator.learning.async_confirm_guests(int(value))
+        self.coordinator.async_update_listeners()

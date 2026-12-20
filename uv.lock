@@ -2965,7 +2965,7 @@ wheels = [
 
 [[package]]
 name = "simple-pv"
-version = "0.8.9"
+version = "0.9.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

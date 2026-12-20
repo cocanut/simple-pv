@@ -22,6 +22,7 @@ ID_PREFIX: dict[str, str] = {
     "battery": f"{NAME} battery",
     "forecast": f"{NAME} forecast",
     "surplus": f"{NAME} surplus control",
+    "learning": f"{NAME} learning",
 }
 # Read once at import (HA imports integrations outside the event loop)
 _EN = json.loads(

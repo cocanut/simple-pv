@@ -49,6 +49,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: SimplePvConfigEntry) -> bool:
     """Set up Simple PV from a config entry."""
     coordinator = SimplePvCoordinator(hass, entry)
+    await coordinator.learning.async_start()
+    entry.async_on_unload(coordinator.learning.async_stop)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

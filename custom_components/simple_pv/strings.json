@@ -35,14 +35,16 @@
           "forecast_p10": "Low forecast (P10)",
           "forecast_p90": "High forecast (P90)",
           "pv_max_power": "Max. PV power",
-          "pv_power": "PV power (measured)"
+          "pv_power": "PV power (measured)",
+          "feed_in_limit": "Feed-in limit"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
           "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
           "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less.",
           "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default.",
-          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history."
+          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history.",
+          "feed_in_limit": "Optional, in kW. Leave empty if your grid connection has no limit; enter 0 for zero feed-in. The learning data marks times when the full battery hit this limit, so they are not taken for bad weather."
         }
       }
     },
@@ -90,14 +92,32 @@
           "forecast_p10": "Low forecast (P10)",
           "forecast_p90": "High forecast (P90)",
           "pv_max_power": "Max. PV power",
-          "pv_power": "PV power (measured)"
+          "pv_power": "PV power (measured)",
+          "feed_in_limit": "Feed-in limit"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar or Open-Meteo Solar Forecast. Only their sensors are listed.",
           "forecast_p10": "Optional, only for a source that offers the low forecast as its own sensor. Not needed with Solcast. A bad day: 9 out of 10 days yield more.",
           "forecast_p90": "Optional, only for a source that offers the high forecast as its own sensor. Not needed with Solcast. A good day: 9 out of 10 days yield less.",
           "pv_max_power": "Highest power your PV system delivers. The card's kW axis goes up to it by default.",
-          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history."
+          "pv_power": "Optional: sensor that measures the current power of your PV system (W or kW), for example from the inverter. The battery forecast card shows its history in the look back. Without it, the card shows only the battery's history.",
+          "feed_in_limit": "Optional, in kW. Leave empty if your grid connection has no limit; enter 0 for zero feed-in. The learning data marks times when the full battery hit this limit, so they are not taken for bad weather."
+        }
+      },
+      "learning": {
+        "title": "Learning data",
+        "description": "SimplePV writes the forecasts and what really happened to its own archive (/config/.storage/simple_pv/archive.db), to learn better forecasts later. Everything here is optional.",
+        "data": {
+          "weather_entity": "Weather forecast",
+          "bright_sky": "Weather forecast from Bright Sky (DWD)",
+          "residents": "Residents",
+          "wifi_presence": "Count guests from Wi-Fi devices"
+        },
+        "data_description": {
+          "weather_entity": "Any weather entity with an hourly forecast, for example Met.no. Cloud cover, temperature and precipitation for 48 hours are stored every hour.",
+          "bright_sky": "Germany only. Adds solar radiation, sunshine and visibility from the German Weather Service. Sends your location rounded to about 1 km to api.brightsky.dev once an hour.",
+          "residents": "The people who live here. SimplePV counts how many of them are at home.",
+          "wifi_presence": "Uses the devices of the FRITZ!Box integration. Devices that come for at most 4 days count as guests. Only arrivals and departures are stored, as short codes without names."
         }
       }
     },
@@ -182,6 +202,73 @@
           "no_data": "No measurements",
           "sunset": "Off: sunset"
         }
+      },
+      "archive_size": {
+        "name": "Archive size"
+      },
+      "archive_forecast": {
+        "name": "Archive forecasts",
+        "state_attributes": {
+          "oldest": {
+            "name": "Oldest entry"
+          },
+          "newest": {
+            "name": "Newest entry"
+          }
+        }
+      },
+      "archive_weather": {
+        "name": "Archive weather forecasts",
+        "state_attributes": {
+          "oldest": {
+            "name": "Oldest entry"
+          },
+          "newest": {
+            "name": "Newest entry"
+          }
+        }
+      },
+      "archive_pv": {
+        "name": "Archive PV slots",
+        "state_attributes": {
+          "oldest": {
+            "name": "Oldest entry"
+          },
+          "newest": {
+            "name": "Newest entry"
+          }
+        }
+      },
+      "archive_presence": {
+        "name": "Archive arrivals and departures",
+        "state_attributes": {
+          "oldest": {
+            "name": "Oldest entry"
+          },
+          "newest": {
+            "name": "Newest entry"
+          }
+        }
+      },
+      "archive_household": {
+        "name": "Archive household changes",
+        "state_attributes": {
+          "oldest": {
+            "name": "Oldest entry"
+          },
+          "newest": {
+            "name": "Newest entry"
+          }
+        }
+      },
+      "residents_home": {
+        "name": "Residents at home"
+      },
+      "guests_estimated": {
+        "name": "Guests estimated"
+      },
+      "guests": {
+        "name": "Guests"
       }
     },
     "binary_sensor": {
@@ -291,6 +378,20 @@
       },
       "min_pause": {
         "name": "Minimum pause"
+      },
+      "archive_years": {
+        "name": "Keep learning data"
+      },
+      "guests_confirmed": {
+        "name": "Guests confirmed",
+        "state_attributes": {
+          "confirmed": {
+            "name": "Confirmed"
+          },
+          "estimated": {
+            "name": "Estimated"
+          }
+        }
       }
     },
     "select": {
@@ -320,6 +421,12 @@
     "switch": {
       "learn_rated_power": {
         "name": "Learn rated power"
+      },
+      "archive": {
+        "name": "Collect learning data"
+      },
+      "away": {
+        "name": "Away"
       }
     }
   },
@@ -332,6 +439,9 @@
     },
     "surplus": {
       "name": "Surplus"
+    },
+    "learning": {
+      "name": "Learning"
     }
   },
   "exceptions": {

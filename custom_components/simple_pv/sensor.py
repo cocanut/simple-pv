@@ -13,11 +13,26 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfEnergy, UnitOfPower
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfEnergy,
+    UnitOfInformation,
+    UnitOfPower,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_BATTERY_SOC, CONF_PV_POWER, Group, Setting
+from .archive_db import CATEGORIES
+from .const import (
+    CONF_BATTERY_SOC,
+    CONF_FEED_IN_LIMIT,
+    CONF_PV_POWER,
+    CONF_RESIDENTS,
+    CONF_WIFI_PRESENCE,
+    Group,
+    Setting,
+)
 from .coordinator import ForecastData, SimplePvConfigEntry
 from .core.forecast import usable_soc
 from .core.surplus import Reason
@@ -89,8 +104,21 @@ async def async_setup_entry(
             SocForecastSensor(coordinator, "soc_forecast", Group.FORECAST),
             UsableSocSensor(coordinator, "usable_soc", Group.BATTERY),
             InputStatusSensor(coordinator, "input_status", Group.FORECAST),
+            ArchiveSizeSensor(coordinator, "archive_size", Group.LEARNING),
+            *(ArchiveEntriesSensor(coordinator, category) for category in CATEGORIES),
         ]
     )
+    if coordinator.config.get(CONF_RESIDENTS):
+        async_add_entities(
+            [HouseholdSensor(coordinator, "residents_home", "residents")]
+        )
+    if coordinator.config.get(CONF_WIFI_PRESENCE):
+        async_add_entities(
+            [
+                HouseholdSensor(coordinator, "guests_estimated", "estimated"),
+                HouseholdSensor(coordinator, "guests", "guests"),
+            ]
+        )
     for sid, subentry in load_subentries(entry).items():
         async_add_entities(
             [ReasonSensor(coordinator, subentry, "reason")], config_subentry_id=sid
@@ -155,6 +183,8 @@ class SocForecastSensor(SimplePvEntity, SensorEntity):
             "reserve_soc": float(self.coordinator.settings[Setting.MIN_SOC]),
             # top of the card's kW axis
             "pv_max_power": float(self.coordinator.settings[Setting.PV_MAX_POWER]),
+            # None = no feed-in limit, 0 = zero feed-in
+            "feed_in_limit": self.coordinator.config.get(CONF_FEED_IN_LIMIT),
             # measured values for the card's look back
             "soc_entity": self.coordinator.config.get(CONF_BATTERY_SOC),
             "pv_power_entity": self.coordinator.config.get(CONF_PV_POWER),
@@ -215,3 +245,72 @@ class ReasonSensor(LoadEntity, SensorEntity):
         """Return the reason of the last minute."""
         reason = self.status.reason
         return None if reason is None else reason.value
+
+
+class ArchiveSizeSensor(SimplePvEntity, SensorEntity):
+    """Size of the learning archive file, to watch it grow."""
+
+    _attr_native_unit_of_measurement = UnitOfInformation.MEGABYTES
+    _attr_device_class = SensorDeviceClass.DATA_SIZE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 2
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the size in MB (updated every 10 minutes)."""
+        size = self.coordinator.learning.stats.get("size_mb")
+        return None if size is None else float(size)
+
+
+class ArchiveEntriesSensor(SimplePvEntity, SensorEntity):
+    """Entries of one category of the archive, with the oldest and newest."""
+
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: Any, category: str) -> None:
+        """One sensor per category (forecast, weather, pv, presence, household)."""
+        super().__init__(coordinator, f"archive_{category}", Group.LEARNING)
+        self._category = category
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the number of entries."""
+        stats = self.coordinator.learning.stats.get(self._category)
+        return None if stats is None else int(stats["entries"])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the oldest and the newest entry."""
+        stats = self.coordinator.learning.stats.get(self._category) or {}
+        return {
+            "oldest": _iso(stats.get("oldest")),
+            "newest": _iso(stats.get("newest")),
+        }
+
+
+def _iso(value: datetime | None) -> str | None:
+    return None if value is None else value.isoformat()
+
+
+class HouseholdSensor(SimplePvEntity, SensorEntity):
+    """Residents at home, estimated guests and the guests in use."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "persons"
+
+    def __init__(self, coordinator: Any, key: str, value: str) -> None:
+        """Bind which number is shown."""
+        super().__init__(coordinator, key, Group.LEARNING)
+        self._value = value
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the number."""
+        learning = self.coordinator.learning
+        if self._value == "residents":
+            return learning.residents_home
+        if self._value == "estimated":
+            return learning.book.estimated
+        return learning.book.guests
