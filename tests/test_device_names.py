@@ -34,7 +34,12 @@ async def _setup(hass: HomeAssistant) -> MockConfigEntry:
 async def test_devices_are_named_without_simplepv(hass: HomeAssistant) -> None:
     entry = await _setup(hass)
     devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    assert sorted(d.name for d in devices) == ["Battery", "Forecast", "Surplus"]
+    assert sorted(d.name for d in devices) == [
+        "Battery",
+        "Forecast",
+        "Learning",
+        "Surplus",
+    ]
 
 
 def test_german_device_names() -> None:
@@ -44,6 +49,7 @@ def test_german_device_names() -> None:
         "battery": "Batterie",
         "forecast": "Prognose",
         "surplus": "Überschuss",
+        "learning": "Lernen",
     }
 
 

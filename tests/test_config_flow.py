@@ -231,6 +231,8 @@ async def test_configure_changes_sensors_and_battery(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"forecast_p50": forecast}
     )
+    assert result["step_id"] == "learning"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 

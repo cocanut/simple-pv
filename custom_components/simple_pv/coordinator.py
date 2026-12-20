@@ -32,6 +32,7 @@ from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .archive import LearningArchive
 from .const import (
     CONF_BATTERY_CHARGE_POWER,
     CONF_BATTERY_DISCHARGE_POWER,
@@ -173,10 +174,13 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         self._profile: dict[int, float] = {}
         self._profile_loaded: datetime | None = None
         self._profile_ok = True
+        # the forecast slots of the last minute, for the learning archive
+        self.slots: list[ForecastSlot] = []
         self._last_slots: list[ForecastSlot] = []
         self._last_slots_at: datetime | None = None
         self._surely_full = _Debounce(SURELY_FULL_ON_DELAY, SURELY_FULL_OFF_DELAY)
         self.surplus = SurplusRunner(hass, entry)
+        self.learning = LearningArchive(hass, self)
 
     @property
     def config(self) -> dict[str, Any]:
@@ -263,7 +267,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             return None
         return value
 
-    def _power_kw(self, key: str, problems: dict[str, Problem]) -> float | None:
+    def power_kw(self, key: str, problems: dict[str, Problem]) -> float | None:
         """Power in kW; W, kW and MW are converted, negative values count as 0."""
         read = self._read(key, problems)
         if read is None:
@@ -322,6 +326,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         low = await self._async_source(CONF_FORECAST_P10)
         high = await self._async_source(CONF_FORECAST_P90)
         slots = fill_gaps(merge_quantiles(median, low, high), now)
+        self.slots = slots
         if slots:
             self._last_slots, self._last_slots_at = slots, now
             return slots
@@ -354,6 +359,8 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
         )
         data.free_w = await self.surplus.async_step(now, inputs, self.settings)
         data.loads = dict(self.surplus.status)
+        # learning data in the background: it never delays or stops the control
+        self.learning.schedule_step(now, data)
         return data
 
     async def async_sunset(self) -> None:
@@ -364,7 +371,7 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             self.async_update_listeners()
 
     def _power_w(self, key: str, problems: dict[str, Problem]) -> float | None:
-        kw = self._power_kw(key, problems)
+        kw = self.power_kw(key, problems)
         return None if kw is None else kw * 1000
 
     async def _async_forecast(
@@ -375,8 +382,8 @@ class SimplePvCoordinator(DataUpdateCoordinator[ForecastData]):
             problems[self.config[CONF_CONSUMPTION_POWER]] = Problem.NO_STATISTICS
         battery = self.battery
         soc = self._soc(problems)
-        charge = self._power_kw(CONF_BATTERY_CHARGE_POWER, problems)
-        discharge = self._power_kw(CONF_BATTERY_DISCHARGE_POWER, problems)
+        charge = self.power_kw(CONF_BATTERY_CHARGE_POWER, problems)
+        discharge = self.power_kw(CONF_BATTERY_DISCHARGE_POWER, problems)
         slots = await self._async_slots(now, problems)
         data = ForecastData(
             soc=soc,

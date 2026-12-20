@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.9.0
+
+Learning archive, phase 1 of the learning forecast (concept of 20 Dec 2026).
+SimplePV now collects what it needs to learn better PV and consumption
+forecasts later. Nothing is learned yet and the control works as before.
+
+- New file `/config/.storage/simple_pv/archive.db`, apart from the HA
+  database and part of every backup. Only changes are stored: about
+  10 to 30 MB a year, kept for 5 years (setting *Lerndaten aufbewahren*)
+- PV forecast: every new snapshot with its time, 30-minute slots for 48 h
+  (P10/P50/P90) and day sums from day 3; with Solcast also the undamped
+  values
+- SimplePV's own state of charge forecast every full hour
+- Measured PV per 30 minutes (needs *PV-Leistung (gemessen)*), marked when
+  curtailed (full battery at the feed-in limit, or PV at its maximum), when
+  the sensor failed or when the modules are probably covered with snow
+- New setting *Einspeisegrenze* under "Configure", step PV forecast:
+  empty = no limit, 0 = zero feed-in
+- New step *Lerndaten* under "Configure", all optional: weather entity
+  (hourly forecast for 48 h), Bright Sky (DWD, Germany only: radiation,
+  sunshine, visibility), residents, guests from FRITZ!Box Wi-Fi devices
+- New device *Lernen* (Learning): *Lerndaten mitschreiben* (on), *Abwesend*,
+  *Bewohner zuhause*, *Gäste geschätzt*, *Gäste*, *Gäste tatsächlich* (enter
+  the real number; a hint asks at most once a day), archive size and
+  entries per category
+- During a Home Assistant backup the archive waits and writes afterwards
+
 ## 0.8.9
 
 Card:

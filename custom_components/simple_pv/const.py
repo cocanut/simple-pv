@@ -38,6 +38,19 @@ CONF_FORECAST_P90: Final = "forecast_p90"
 CONF_PV_MAX_POWER: Final = "pv_max_power"
 # Measured PV power (optional): the card's look back
 CONF_PV_POWER: Final = "pv_power"
+# Feed-in limit in kW (optional): empty = none, 0 = zero feed-in. Marks
+# curtailed slots, so the learning does not take them for bad weather.
+CONF_FEED_IN_LIMIT: Final = "feed_in_limit"
+
+# Learning data (step "Learning" of "Configure", all optional)
+CONF_WEATHER: Final = "weather_entity"
+CONF_BRIGHT_SKY: Final = "bright_sky"
+CONF_RESIDENTS: Final = "residents"
+CONF_WIFI_PRESENCE: Final = "wifi_presence"
+# The archive, apart from the HA database and part of every backup
+ARCHIVE_FILE: Final = (".storage", DOMAIN, "archive.db")
+BRIGHT_SKY_URL: Final = "https://api.brightsky.dev/weather"
+DEFAULT_ARCHIVE_YEARS: Final = 5
 
 # Surplus loads: one config subentry per load ("Add surplus load")
 SUBENTRY_LOAD: Final = "surplus_load"
@@ -93,6 +106,7 @@ class Group(StrEnum):
     BATTERY = "battery"
     FORECAST = "forecast"
     SURPLUS = "surplus"
+    LEARNING = "learning"
 
 
 class Setting(StrEnum):
@@ -115,6 +129,7 @@ class Setting(StrEnum):
     MIN_SOC = "battery_min_soc"
     EMPTY_SOC = "battery_empty_soc"
     PV_MAX_POWER = "pv_max_power"
+    ARCHIVE_YEARS = "archive_years"
     # surplus control (central)
     SURPLUS_ON_BUFFER = "surplus_on_buffer"
     SURPLUS_ON_DELAY = "surplus_on_delay"
@@ -147,6 +162,7 @@ DEFAULT_SETTINGS: Final[dict[Setting, Any]] = {
     Setting.MIN_SOC: 0.0,
     Setting.EMPTY_SOC: 0.0,
     Setting.PV_MAX_POWER: 10.0,
+    Setting.ARCHIVE_YEARS: float(DEFAULT_ARCHIVE_YEARS),
     Setting.SURPLUS_ON_BUFFER: 200.0,
     Setting.SURPLUS_ON_DELAY: 3.0,
     Setting.SURPLUS_ON_INTERVAL: 3.0,

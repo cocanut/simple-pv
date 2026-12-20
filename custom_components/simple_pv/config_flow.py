@@ -27,7 +27,9 @@ from .const import (
     CONF_BATTERY_EMPTY_SOC,
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_SOC,
+    CONF_BRIGHT_SKY,
     CONF_CONSUMPTION_POWER,
+    CONF_FEED_IN_LIMIT,
     CONF_FORECAST_P10,
     CONF_FORECAST_P50,
     CONF_FORECAST_P90,
@@ -44,6 +46,9 @@ from .const import (
     CONF_LOAD_THRESHOLD,
     CONF_PV_MAX_POWER,
     CONF_PV_POWER,
+    CONF_RESIDENTS,
+    CONF_WEATHER,
+    CONF_WIFI_PRESENCE,
     DEFAULT_BATTERY_CAPACITY_KWH,
     DEFAULT_BATTERY_EMPTY_SOC,
     DEFAULT_BATTERY_MIN_SOC,
@@ -149,6 +154,31 @@ FORECAST_SCHEMA = vol.Schema(
                 mode=selector.NumberSelectorMode.BOX,
             )
         ),
+        # empty = no limit, 0 = zero feed-in (agreed 20 Dec 2026)
+        vol.Optional(CONF_FEED_IN_LIMIT): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0,
+                max=200,
+                step=0.1,
+                unit_of_measurement="kW",
+                mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+    }
+)
+
+# What the learning archive collects besides the forecast (all optional)
+LEARNING_KEYS = (CONF_WEATHER, CONF_BRIGHT_SKY, CONF_RESIDENTS, CONF_WIFI_PRESENCE)
+LEARNING_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_WEATHER): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="weather")
+        ),
+        vol.Required(CONF_BRIGHT_SKY, default=False): selector.BooleanSelector(),
+        vol.Optional(CONF_RESIDENTS): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain="person", multiple=True)
+        ),
+        vol.Required(CONF_WIFI_PRESENCE, default=False): selector.BooleanSelector(),
     }
 )
 
@@ -262,12 +292,12 @@ class SimplePvOptionsFlow(OptionsFlow):
         if user_input is not None:
             errors = await _forecast_errors(self.hass, user_input)
             if not errors:
-                for key in (*FORECAST_KEYS, CONF_PV_POWER):
+                for key in (*FORECAST_KEYS, CONF_PV_POWER, CONF_FEED_IN_LIMIT):
                     self._data[key] = user_input.get(key)
                 self._data[CONF_PV_MAX_POWER] = user_input.get(
                     CONF_PV_MAX_POWER, DEFAULT_PV_MAX_POWER
                 )
-                return self.async_create_entry(data=self._data)
+                return await self.async_step_learning()
         return self.async_show_form(
             step_id="forecast",
             data_schema=self.add_suggested_values_to_schema(
@@ -276,6 +306,24 @@ class SimplePvOptionsFlow(OptionsFlow):
                 or {CONF_PV_MAX_POWER: DEFAULT_PV_MAX_POWER, **self._current},
             ),
             errors=errors,
+        )
+
+    async def async_step_learning(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Weather, residents and Wi-Fi devices for the learning archive."""
+        if user_input is not None:
+            for key in LEARNING_KEYS:
+                self._data[key] = user_input.get(key)
+            if not self._data[CONF_RESIDENTS]:
+                self._data[CONF_RESIDENTS] = None
+            return self.async_create_entry(data=self._data)
+        return self.async_show_form(
+            step_id="learning",
+            data_schema=self.add_suggested_values_to_schema(
+                LEARNING_SCHEMA,
+                {CONF_BRIGHT_SKY: False, CONF_WIFI_PRESENCE: False, **self._current},
+            ),
         )
 
 

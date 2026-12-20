@@ -91,6 +91,8 @@ async def test_configure_sets_and_clears_pv_power(
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], answer
     )
+    assert result["step_id"] == "learning"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.runtime_data.config["pv_power"] == stored

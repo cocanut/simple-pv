@@ -35,14 +35,16 @@
           "forecast_p10": "Niedrige Prognose (P10)",
           "forecast_p90": "Hohe Prognose (P90)",
           "pv_max_power": "Max. PV-Leistung",
-          "pv_power": "PV-Leistung (gemessen)"
+          "pv_power": "PV-Leistung (gemessen)",
+          "feed_in_limit": "Einspeisegrenze"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
           "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
           "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger.",
           "pv_max_power": "Höchste Leistung deiner PV-Anlage. Bis dahin reicht die kW-Achse der Karte, wenn du dort nichts anderes einstellst.",
-          "pv_power": "Optional: Sensor, der die aktuelle Leistung deiner PV-Anlage misst (W oder kW), zum Beispiel vom Wechselrichter. Die Karte zeigt damit in der Rückschau den PV-Verlauf. Ohne ihn zeigt sie nur den Verlauf der Batterie."
+          "pv_power": "Optional: Sensor, der die aktuelle Leistung deiner PV-Anlage misst (W oder kW), zum Beispiel vom Wechselrichter. Die Karte zeigt damit in der Rückschau den PV-Verlauf. Ohne ihn zeigt sie nur den Verlauf der Batterie.",
+          "feed_in_limit": "Optional, in kW. Leer lassen, wenn dein Netzanschluss keine Grenze hat; 0 eintragen bei Nulleinspeisung. Die Lerndaten markieren Zeiten, in denen die volle Batterie an dieser Grenze lag, damit sie nicht als schlechtes Wetter zählen."
         }
       }
     },
@@ -90,14 +92,32 @@
           "forecast_p10": "Niedrige Prognose (P10)",
           "forecast_p90": "Hohe Prognose (P90)",
           "pv_max_power": "Max. PV-Leistung",
-          "pv_power": "PV-Leistung (gemessen)"
+          "pv_power": "PV-Leistung (gemessen)",
+          "feed_in_limit": "Einspeisegrenze"
         },
         "data_description": {
           "forecast_p50": "Solcast, Forecast.Solar oder Open-Meteo Solar Forecast. Nur deren Sensoren stehen zur Auswahl.",
           "forecast_p10": "Optional, nur für Quellen, die die niedrige Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein schlechter Tag: 9 von 10 Tagen bringen mehr.",
           "forecast_p90": "Optional, nur für Quellen, die die hohe Prognose als eigenen Sensor liefern. Bei Solcast nicht nötig. Ein guter Tag: 9 von 10 Tagen bringen weniger.",
           "pv_max_power": "Höchste Leistung deiner PV-Anlage. Bis dahin reicht die kW-Achse der Karte, wenn du dort nichts anderes einstellst.",
-          "pv_power": "Optional: Sensor, der die aktuelle Leistung deiner PV-Anlage misst (W oder kW), zum Beispiel vom Wechselrichter. Die Karte zeigt damit in der Rückschau den PV-Verlauf. Ohne ihn zeigt sie nur den Verlauf der Batterie."
+          "pv_power": "Optional: Sensor, der die aktuelle Leistung deiner PV-Anlage misst (W oder kW), zum Beispiel vom Wechselrichter. Die Karte zeigt damit in der Rückschau den PV-Verlauf. Ohne ihn zeigt sie nur den Verlauf der Batterie.",
+          "feed_in_limit": "Optional, in kW. Leer lassen, wenn dein Netzanschluss keine Grenze hat; 0 eintragen bei Nulleinspeisung. Die Lerndaten markieren Zeiten, in denen die volle Batterie an dieser Grenze lag, damit sie nicht als schlechtes Wetter zählen."
+        }
+      },
+      "learning": {
+        "title": "Lerndaten",
+        "description": "SimplePV schreibt die Prognosen und was wirklich eingetreten ist in ein eigenes Archiv (/config/.storage/simple_pv/archive.db), um später bessere Prognosen zu lernen. Alles hier ist optional.",
+        "data": {
+          "weather_entity": "Wettervorhersage",
+          "bright_sky": "Wettervorhersage von Bright Sky (DWD)",
+          "residents": "Bewohner",
+          "wifi_presence": "Gäste über WLAN-Geräte zählen"
+        },
+        "data_description": {
+          "weather_entity": "Eine beliebige Wetter-Entität mit Stundenvorhersage, zum Beispiel Met.no. Jede Stunde werden Bewölkung, Temperatur und Niederschlag für 48 Stunden gespeichert.",
+          "bright_sky": "Nur Deutschland. Ergänzt Strahlung, Sonnenschein und Sichtweite vom Deutschen Wetterdienst. Schickt dafür einmal pro Stunde deinen Standort, auf etwa 1 km gerundet, an api.brightsky.dev.",
+          "residents": "Die Personen, die hier wohnen. SimplePV zählt, wie viele davon zuhause sind.",
+          "wifi_presence": "Nutzt die Geräte der FRITZ!Box-Integration. Geräte, die höchstens 4 Tage da sind, zählen als Gäste. Gespeichert werden nur Kommen und Gehen, als kurze Codes ohne Namen."
         }
       }
     },
@@ -182,6 +202,73 @@
           "no_data": "Keine Messwerte",
           "sunset": "Aus: Sonnenuntergang"
         }
+      },
+      "archive_size": {
+        "name": "Archivgröße"
+      },
+      "archive_forecast": {
+        "name": "Archiv Prognosen",
+        "state_attributes": {
+          "oldest": {
+            "name": "Ältester Eintrag"
+          },
+          "newest": {
+            "name": "Neuester Eintrag"
+          }
+        }
+      },
+      "archive_weather": {
+        "name": "Archiv Wettervorhersagen",
+        "state_attributes": {
+          "oldest": {
+            "name": "Ältester Eintrag"
+          },
+          "newest": {
+            "name": "Neuester Eintrag"
+          }
+        }
+      },
+      "archive_pv": {
+        "name": "Archiv PV-Slots",
+        "state_attributes": {
+          "oldest": {
+            "name": "Ältester Eintrag"
+          },
+          "newest": {
+            "name": "Neuester Eintrag"
+          }
+        }
+      },
+      "archive_presence": {
+        "name": "Archiv Kommen und Gehen",
+        "state_attributes": {
+          "oldest": {
+            "name": "Ältester Eintrag"
+          },
+          "newest": {
+            "name": "Neuester Eintrag"
+          }
+        }
+      },
+      "archive_household": {
+        "name": "Archiv Haushalt-Änderungen",
+        "state_attributes": {
+          "oldest": {
+            "name": "Ältester Eintrag"
+          },
+          "newest": {
+            "name": "Neuester Eintrag"
+          }
+        }
+      },
+      "residents_home": {
+        "name": "Bewohner zuhause"
+      },
+      "guests_estimated": {
+        "name": "Gäste geschätzt"
+      },
+      "guests": {
+        "name": "Gäste"
       }
     },
     "binary_sensor": {
@@ -291,6 +378,20 @@
       },
       "min_pause": {
         "name": "Mindestpause"
+      },
+      "archive_years": {
+        "name": "Lerndaten aufbewahren"
+      },
+      "guests_confirmed": {
+        "name": "Gäste tatsächlich",
+        "state_attributes": {
+          "confirmed": {
+            "name": "Bestätigt"
+          },
+          "estimated": {
+            "name": "Geschätzt"
+          }
+        }
       }
     },
     "select": {
@@ -320,6 +421,12 @@
     "switch": {
       "learn_rated_power": {
         "name": "Nennleistung lernen"
+      },
+      "archive": {
+        "name": "Lerndaten mitschreiben"
+      },
+      "away": {
+        "name": "Abwesend"
       }
     }
   },
@@ -332,6 +439,9 @@
     },
     "surplus": {
       "name": "Überschuss"
+    },
+    "learning": {
+      "name": "Lernen"
     }
   },
   "exceptions": {

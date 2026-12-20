@@ -99,6 +99,25 @@ Two more entities show what the control thinks:
   discharges*, *Off: grid import*, *No measurements*, *Off: sunset*. A load
   in mode *Manual* is judged as if all loads were automatic.
 
+## Learning data
+
+Device *Learning*. SimplePV writes the forecasts and what really happened to
+its own archive, `/config/.storage/simple_pv/archive.db` (part of every
+backup, about 10 to 30 MB a year). Only changes are stored. Nothing is
+learned yet; this is phase 1 of the learning forecast.
+
+| Setting | Default | Unit | Meaning and effect |
+| --- | --- | --- | --- |
+| Feed-in limit | empty | kW | Under "Configure", step PV forecast. Empty = no limit, 0 = zero feed-in. Times with a full battery at this limit are marked as curtailed, so learning does not take them for bad weather. |
+| Weather forecast | empty | – | Under "Configure", step Learning data. Any weather entity with an hourly forecast (for example Met.no). Stored every hour for 48 hours. |
+| Bright Sky (DWD) | off | – | Germany only. Adds radiation, sunshine and visibility. Sends the location rounded to about 1 km to api.brightsky.dev once an hour. |
+| Residents | empty | – | The people who live here; *Residents at home* counts them. |
+| Count guests from Wi-Fi devices | off | – | Uses the FRITZ!Box devices. A device whose visit lasts at most 4 days is a guest device; a visit ends after 10 days away; absences under 30 minutes are Wi-Fi drop-outs. Devices known at the first start belong to the household. |
+| Collect learning data | on | – | Off: nothing is stored, the control is unchanged. |
+| Away | off | – | Holiday. Also on by itself when all residents have been away for 12 hours. |
+| Guests confirmed | estimate | persons | Enter the real number of guests. It holds until you change it or no guest device has been home for 12 hours. 0 makes the devices at home household devices. From your entries SimplePV learns how many devices a guest brings (start 1.5). |
+| Keep learning data | 5 | years | Older entries are deleted once a day. |
+
 ## Fixed in this version
 
 | Value | Setting | Why fixed |
