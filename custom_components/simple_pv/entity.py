@@ -2,15 +2,37 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from .const import DOMAIN, NAME, Group
 from .coordinator import SimplePvCoordinator
 from .surplus_control import LoadStatus, load_config
+
+# Devices are just "Battery", "Forecast", "Surplus" since 0.8.9. Entity IDs
+# of new installs stay as before, from the old English device names: e.g.
+# sensor.simplepv_battery_usable_state_of_charge. HA never renames existing IDs.
+ID_PREFIX: dict[str, str] = {
+    "battery": f"{NAME} battery",
+    "forecast": f"{NAME} forecast",
+    "surplus": f"{NAME} surplus control",
+}
+# Read once at import (HA imports integrations outside the event loop)
+_EN = json.loads(
+    (Path(__file__).parent / "translations" / "en.json").read_text(encoding="utf-8")
+)
+
+
+def object_id(platform: str, group: str, key: str) -> str:
+    """Object ID as HA built it from the old device name and the English name."""
+    name = _EN.get("entity", {}).get(platform, {}).get(key, {}).get("name", key)
+    return slugify(f"{ID_PREFIX[group]} {name}")
 
 
 class SimplePvEntity(CoordinatorEntity[SimplePvCoordinator]):
@@ -26,10 +48,11 @@ class SimplePvEntity(CoordinatorEntity[SimplePvCoordinator]):
         entry_id = coordinator.config_entry.entry_id
         self._attr_unique_id = f"{entry_id}_{key}"
         self._attr_translation_key = key
+        platform = type(self).__module__.rsplit(".", 1)[-1]
+        self.entity_id = f"{platform}.{object_id(platform, group, key)}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{entry_id}_{group}")},
             translation_key=group,
-            translation_placeholders={"name": NAME},
             entry_type=DeviceEntryType.SERVICE,
         )
 

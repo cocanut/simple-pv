@@ -912,6 +912,8 @@ class SimplePvForecastCard extends HTMLElement {
     legendEl.innerHTML = this._legend(all, spec, t);
 
     const shape = JSON.stringify([spec.series, spec.yRange, spec.pvRange, spec.reserve, spec.usable, this._hass.language]);
+    // the chart hooks read the newest spec: "now" moves with every update
+    this._spec = spec;
     if (this._chart && shape === this._shape) {
       refreshChart(this._chart, spec.data, this._zoomed);
       return;
@@ -1115,9 +1117,11 @@ class SimplePvForecastCard extends HTMLElement {
       }),
       axes,
       hooks: {
-        drawClear: [(u) => card._drawReserve(u, spec)],
-        draw: [(u) => card._drawExtras(u, spec, c, t)],
-        setCursor: [(u) => card._tooltip(u, spec, t, fmtFull, number)],
+        // card._spec, not the spec of the first draw: the "now" line stood
+        // still while the page stayed open (fixed in 0.8.9)
+        drawClear: [(u) => card._drawReserve(u, card._spec ?? spec)],
+        draw: [(u) => card._drawExtras(u, card._spec ?? spec, c, t)],
+        setCursor: [(u) => card._tooltip(u, card._spec ?? spec, t, fmtFull, number)],
         setScale: [
           (u, key) => {
             if (key !== "x") return;

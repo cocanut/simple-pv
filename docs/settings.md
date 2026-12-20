@@ -5,7 +5,7 @@ services → SimplePV**). Changes take effect at once and survive restarts.
 
 ## Battery
 
-Device *SimplePV battery*.
+Device *Battery*.
 
 | Setting | Default | Unit | Meaning and effect |
 | --- | --- | --- | --- |
@@ -17,14 +17,14 @@ Device *SimplePV battery*.
 | Emergency discharge limit | from the wizard (0) | % | State of charge (of the total capacity) at which the inverter stops discharging in daily use, including any emergency reserve. Example Growatt ARK: the BMS always keeps 10 %, with a 9 % emergency reserve on top enter 19 %. The battery never drops below this in the forecast. "Empty at" and the appliance traffic light count only the energy above it. Also under "Configure". Called "Discharge limit" before 0.6.0. |
 | Discharge limit | from the wizard (0) | % | State of charge the battery always keeps (Growatt ARK: 10 %). At most the emergency discharge limit. Base of the sensor *Usable state of charge*, and the card shows the area between the two limits. Also under "Configure". |
 
-The sensor *Usable state of charge* (device *SimplePV battery*) is the state
+The sensor *Usable state of charge* (device *Battery*) is the state
 of charge without the part below the discharge limit:
 (SoC − discharge limit) ÷ (100 − discharge limit) × 100, at least 0 %.
 With 10 % it is (SoC − 10) × 10/9.
 
 ## Forecast and surplus control
 
-Device *SimplePV forecast*. These settings decide how cautiously the
+Device *Forecast*. These settings decide how cautiously the
 integration plans.
 
 | Setting | Default | Unit | Meaning and effect |
@@ -42,7 +42,7 @@ integration plans.
 
 ## Surplus control
 
-Device *SimplePV surplus control*. These values apply to all surplus loads.
+Device *Surplus*. These values apply to all surplus loads.
 The rules are the same as in the YAML package `pv_ueberschuss_steuerung`.
 
 **Free power** (sensor on this device) is the power the loads may use on top

@@ -895,3 +895,27 @@ test("0.8.8 a zoom stays while new data arrives", () => {
   u.commit();
   assert.deepEqual(plain(u.scales.x), { min: 0, max: 6 * HOUR_S });
 });
+
+// Version 0.8.9: the chart moves on while the page stays open (agreed 20 Dec 2026)
+
+test("0.8.9 the 'now' line and the reserve use the newest data, not those of the first draw", () => {
+  const first = { series: [], data: [[0]], now: 0 };
+  const later = { series: [], data: [[600]], now: 600 };
+  const drawn = [];
+  const card = {
+    _hass: { language: "de" },
+    shadowRoot: { querySelector: () => ({ clientWidth: 500 }) },
+    _drawReserve: (u, spec) => drawn.push(["reserve", spec.now]),
+    _drawExtras: (u, spec) => drawn.push(["now", spec.now]),
+    _tooltip: () => {},
+    _chartHeight: () => 300,
+  };
+  const options = Card.prototype._options.call(card, first, L.TEXT.de, {});
+  card._spec = later; // what each update stores before setData
+  options.hooks.drawClear[0]({});
+  options.hooks.draw[0]({});
+  assert.deepEqual(drawn, [
+    ["reserve", 600],
+    ["now", 600],
+  ]);
+});

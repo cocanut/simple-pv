@@ -325,13 +325,13 @@
   },
   "device": {
     "battery": {
-      "name": "{name} battery"
+      "name": "Battery"
     },
     "forecast": {
-      "name": "{name} forecast"
+      "name": "Forecast"
     },
     "surplus": {
-      "name": "{name} Surplus control"
+      "name": "Surplus"
     }
   },
   "exceptions": {
