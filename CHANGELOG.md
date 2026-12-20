@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.9
+
+Card:
+
+- The red *Jetzt* (now) line moves on while the page stays open; it stayed
+  where the chart was first drawn
+
+Integration:
+
+- The devices are named *Batterie*, *Prognose* and *Überschuss* (English:
+  Battery, Forecast, Surplus) without "SimplePV" in front. Entity IDs do
+  not change, also not for new installs
+
 ## 0.8.8
 
 Card:

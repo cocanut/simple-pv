@@ -61,13 +61,13 @@ you delete the integration.
 
 ## What you get
 
-Three devices, plus one per surplus load:
+Three devices, plus one per surplus load. Entity IDs start with `simplepv_`, e.g. `sensor.simplepv_battery_usable_state_of_charge`:
 
 | Device | Entities |
 | --- | --- |
-| *SimplePV battery* | Full at, Empty at (at the current power), Usable state of charge |
-| *SimplePV forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge; the 30-minute curves and PV forecast as attribute), Inputs (diagnostic) |
-| *SimplePV surplus control* | Free power, and the central settings of the surplus control |
+| *Battery* | Full at, Empty at (at the current power), Usable state of charge |
+| *Forecast* | Reserve today, Reserve tomorrow, Battery surely full, Battery full tomorrow, State of charge forecast (current state of charge; the 30-minute curves and PV forecast as attribute), Inputs (diagnostic) |
+| *Surplus* | Free power, and the central settings of the surplus control |
 | one per surplus load | Mode, Priority, Rated power, Learn rated power, Running threshold, Minimum run time, Minimum pause, Switch-on recommendation, Reason |
 
 ## Surplus loads
@@ -88,7 +88,7 @@ surplus load**:
 
 Adding, renaming or removing a load reloads the integration; changing a
 load's values does not. The central values (buffer, delays, limits,
-prioritization) are on the device *SimplePV surplus control*. See
+prioritization) are on the device *Surplus*. See
 [settings.md](settings.md#surplus-control).
 
 ## Settings
