@@ -108,7 +108,7 @@ forecast is used for up to one hour.
 ## Battery forecast card
 
 The integration brings its own dashboard card, no extra installation needed.
-Edit a dashboard → **Add card** → search for **Battery forecast (SimplePV)**.
+Edit a dashboard → **Add card** → search for **SimplePV**.
 All options are in the visual card editor: title, days back, days ahead,
 then a section for
 the battery and one for photovoltaics. Each section has a main switch, a
