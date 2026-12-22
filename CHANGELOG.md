@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+Card:
+
+- In the card picker the card is called *SimplePV*; the description follows
+  the language (German: *Ladezustand- und PV-Prognose*)
+
 ## 0.9.0
 
 Learning archive, phase 1 of the learning forecast (concept of 20 Dec 2026).

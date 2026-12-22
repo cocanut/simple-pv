@@ -1,6 +1,6 @@
 // Battery forecast card for SimplePV. Plain web component without a build step.
 // Chart: uPlot (MIT, https://github.com/leeoniya/uPlot), shipped in vendor/ and
-// loaded on demand. Shown in the card picker as "Battery forecast (SimplePV)".
+// loaded on demand. Shown in the card picker as "SimplePV".
 
 const TEXT = {
   en: {
@@ -1341,7 +1341,29 @@ SimplePvForecastCard.logic = {
   TEXT,
   alpha,
   percentSplits,
+  cardInfo,
 };
+
+// Card picker entry (agreed 22 Dec 2026): the name is the product name, the
+// description follows the language. HA asks once while loading, before the
+// card knows hass, so read the language HA set on the page.
+function cardInfo(language) {
+  const de = String(language || "").toLowerCase().startsWith("de");
+  return {
+    name: "SimplePV",
+    description: de ? "Ladezustand- und PV-Prognose" : "State of charge and PV forecast",
+  };
+}
+
+function pageLanguage() {
+  try {
+    const stored = globalThis.localStorage?.getItem("selectedLanguage");
+    if (stored) return JSON.parse(stored);
+  } catch {
+    // no storage or no JSON: fall back to the page
+  }
+  return globalThis.document?.documentElement?.lang || globalThis.navigator?.language || "en";
+}
 
 if (!customElements.get("simple-pv-forecast-card")) {
   customElements.define("simple-pv-forecast-card", SimplePvForecastCard);
@@ -1349,8 +1371,7 @@ if (!customElements.get("simple-pv-forecast-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "simple-pv-forecast-card",
-    name: "Battery forecast (SimplePV)",
-    description: "State-of-charge forecast with P10 to P90 range and PV forecast",
+    ...cardInfo(pageLanguage()),
     preview: true,
   });
 }

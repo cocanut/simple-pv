@@ -919,3 +919,27 @@ test("0.8.9 the 'now' line and the reserve use the newest data, not those of the
     ["now", 600],
   ]);
 });
+
+// Version 0.9.1: card picker entry (agreed 22 Dec 2026)
+
+test("0.9.1 the card is called 'SimplePV', the description follows the language", () => {
+  assert.deepEqual(plain(L.cardInfo("de")), { name: "SimplePV", description: "Ladezustand- und PV-Prognose" });
+  assert.deepEqual(plain(L.cardInfo("de-CH")), { name: "SimplePV", description: "Ladezustand- und PV-Prognose" });
+  assert.deepEqual(plain(L.cardInfo("en")), { name: "SimplePV", description: "State of charge and PV forecast" });
+  assert.equal(L.cardInfo(undefined).name, "SimplePV");
+});
+
+test("0.9.1 the card picker gets the entry when the card loads", () => {
+  const registry = new Map();
+  const context = {
+    HTMLElement: class {},
+    customElements: { get: (n) => registry.get(n), define: (n, c) => registry.set(n, c) },
+    window: {},
+    document: { documentElement: { lang: "de" } },
+    Intl, Date, Number, Math, String, JSON,
+  };
+  vm.runInNewContext(readFileSync(SOURCE, "utf8"), context);
+  const entry = context.window.customCards.find((c) => c.type === "simple-pv-forecast-card");
+  assert.equal(entry.name, "SimplePV");
+  assert.equal(entry.description, "Ladezustand- und PV-Prognose");
+});
